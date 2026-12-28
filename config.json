@@ -1,0 +1,47 @@
+{
+  "rust_calculator": {
+    "exe_path": "D:\\Ajay Oli\\mILLING cALCULATOR\\speeds_and_feeds_rust\\cnc_parameters_calculator.exe",
+    "host": "127.0.0.1",
+    "preferred_ports": [8080, 18080, 18081],
+    "auto_start": true,
+    "timeout_sec": 4.0
+  },
+  "defaults": {
+    "material": "alu",
+    "machine_preset": "tormach_3hp",
+    "aggressiveness_pct": 55,
+    "radial_stock_to_leave_mm": 0.25,
+    "axial_stock_to_leave_mm": 0.15,
+    "max_spindle_load_pct": 85,
+    "max_rough_deflection_um": 18.0,
+    "max_finish_deflection_um": 8.0,
+    "create_in_folder": true,
+    "auto_generate_toolpaths": true
+  },
+  "machine_presets": {
+    "tormach_3hp": {
+      "name": "Tormach / Bench VMC (3 HP, 10k RPM)",
+      "max_rpm": 10000,
+      "spindle_hp": 3.0,
+      "max_feed_xy_mmpm": 7620
+    },
+    "desktop_router": {
+      "name": "High-Speed Router (2 HP, 24k RPM)",
+      "max_rpm": 24000,
+      "spindle_hp": 2.0,
+      "max_feed_xy_mmpm": 6000
+    },
+    "haas_mini": {
+      "name": "Compact VMC / Haas Mini (7.5 HP, 6k RPM)",
+      "max_rpm": 6000,
+      "spindle_hp": 7.5,
+      "max_feed_xy_mmpm": 12700
+    },
+    "vmc_15hp": {
+      "name": "Production VMC (15 HP, 12k RPM)",
+      "max_rpm": 12000,
+      "spindle_hp": 15.0,
+      "max_feed_xy_mmpm": 16500
+    }
+  }
+}

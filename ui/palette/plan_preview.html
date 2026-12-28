@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Auto Toolpath — CloudNC-Style CAM Assistant</title>
+<style>
+  :root {
+    --bg: #0f141b;
+    --panel: #161d27;
+    --panel-alt: #1d2633;
+    --border: #2a3647;
+    --text: #e6edf5;
+    --muted: #8fa1b5;
+    --accent: #38bdf8;
+    --accent-hover: #0ea5e9;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12.5px;
+    line-height: 1.45;
+    padding: 12px;
+  }
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+  .title-block h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: #fff;
+  }
+  .title-block span {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+  }
+  .badge.ok { color: #86efac; border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.12); }
+  .badge.warn { color: #fde68a; border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.12); }
+  .badge.err { color: #fca5a5; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.12); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--accent);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 7px; }
+  .field label { font-size: 11px; color: var(--muted); font-weight: 500; }
+  select, input[type="number"], input[type="text"] {
+    width: 100%;
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 6px 8px;
+    font-size: 12px;
+    outline: none;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+  .checks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 10px;
+    margin-top: 4px;
+  }
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .check-item input { accent-color: var(--accent); cursor: pointer; }
+
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  button {
+    flex: 1;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, opacity 0.15s;
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #07131d; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
+  .btn-success { background: var(--ok); color: #05200f; }
+  .btn-success:hover:not(:disabled) { background: #16a34a; color: #fff; }
+  .btn-ghost {
+    flex: 0 0 auto;
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .btn-ghost:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .stat {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+  .stat .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .stat .v { font-size: 12.5px; font-weight: 700; color: #fff; margin-top: 2px; }
+
+  .op-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 7px;
+  }
+  .op-card.disabled { opacity: 0.48; }
+  .op-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+  .op-left { display: flex; align-items: center; gap: 7px; font-weight: 600; color: #fff; }
+  .tag {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(56,189,248,0.16);
+    color: #7dd3fc;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+  .tag.tuned { background: rgba(245,158,11,0.18); color: #fcd34d; }
+  .op-tool { font-size: 11.5px; color: #cbd5e1; margin-bottom: 5px; }
+  .op-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    font-size: 11px;
+    background: rgba(15,20,27,0.55);
+    padding: 5px 6px;
+    border-radius: 5px;
+  }
+  .op-metrics div span { display: block; color: var(--muted); font-size: 9.5px; }
+  .op-metrics div strong { color: #f8fafc; font-size: 11.5px; }
+  .op-rationale { font-size: 11px; color: var(--muted); margin-top: 5px; }
+  .warn-list {
+    margin-top: 5px;
+    padding: 5px 7px;
+    border-radius: 4px;
+    background: rgba(245,158,11,0.10);
+    border-left: 3px solid var(--warn);
+    color: #fde68a;
+    font-size: 11px;
+  }
+  .note-box {
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    margin-top: 8px;
+  }
+  .note-box.info { background: rgba(56,189,248,0.10); border: 1px solid rgba(56,189,248,0.3); color: #bae6fd; }
+  .note-box.ok { background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.35); color: #bbf7d0; }
+  .note-box.err { background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.35); color: #fecaca; }
+
+  .load-ok { color: #86efac !important; }
+  .load-warn { color: #fcd34d !important; }
+  .load-high { color: #fca5a5 !important; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-block">
+      <h1>Auto Toolpath</h1>
+      <span>Fusion CAM Planner + Rust Milling Calculator</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <span id="rustBadge" class="badge warn"><span class="dot"></span>Connecting...</span>
+      <button class="btn-ghost" onclick="sendAction('refresh', {})" title="Reload setups & tool libraries">↻ Refresh</button>
+    </div>
+  </div>
+
+  <!-- Setup, Tool Library & Material -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. Setup, Tool Library &amp; Material</span>
+      <span id="unitLabel" style="color:var(--muted);font-weight:500;">Units: Auto</span>
+    </div>
+    <div class="field">
+      <label for="setupSelect">Target CAM Setup</label>
+      <select id="setupSelect"></select>
+    </div>
+    <div class="field">
+      <label for="librarySelect">Fusion Tool Library</label>
+      <select id="librarySelect"></select>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="materialSelect">Workpiece Material (Rust DB)</label>
+        <select id="materialSelect"></select>
+      </div>
+      <div class="field">
+        <label for="machinePreset">Machine Profile</label>
+        <select id="machinePreset" onchange="applyMachinePreset()"></select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="field">
+        <label for="maxRpm">Max RPM</label>
+        <input id="maxRpm" type="number" value="10000" min="500" max="60000" step="500" />
+      </div>
+      <div class="field">
+        <label for="spindleHp">Spindle HP</label>
+        <input id="spindleHp" type="number" value="3.0" min="0.5" max="60" step="0.5" />
+      </div>
+      <div class="field">
+        <label for="maxFeed">Max XY (mm/m)</label>
+        <input id="maxFeed" type="number" value="7620" min="200" max="30000" step="100" />
+      </div>
+    </div>
+    <div class="grid-3" style="align-items:end;">
+      <div class="field">
+        <label for="aggSlider">Aggressiveness: <strong id="aggVal">55%</strong></label>
+        <input id="aggSlider" type="range" min="15" max="90" value="55" oninput="document.getElementById('aggVal').textContent=this.value+'%'" />
+      </div>
+      <div class="field">
+        <label for="radStock">Radial Stock (mm)</label>
+        <input id="radStock" type="number" value="0.25" min="0" max="2" step="0.05" />
+      </div>
+      <div class="field">
+        <label for="axStock">Axial Stock (mm)</label>
+        <input id="axStock" type="number" value="0.15" min="0" max="2" step="0.05" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Operations Checklist -->
+  <div class="card">
+    <div class="card-title"><span>2. Machining Strategies</span></div>
+    <div class="checks">
+      <label class="check-item"><input type="checkbox" id="chkFace" checked /> Face Top Stock</label>
+      <label class="check-item"><input type="checkbox" id="chkRough" checked /> 3D Adaptive Rough</label>
+      <label class="check-item"><input type="checkbox" id="chkRest" checked /> 3D Adaptive Rest</label>
+      <label class="check-item"><input type="checkbox" id="chkFlat" checked /> Flat Floor Finish</label>
+      <label class="check-item"><input type="checkbox" id="chkWall" checked /> Wall &amp; Contour Finish</label>
+      <label class="check-item"><input type="checkbox" id="chk3d" checked /> 3D Surface Finish</label>
+      <label class="check-item"><input type="checkbox" id="chkHoles" checked /> Drill / Helical Bore</label>
+      <label class="check-item"><input type="checkbox" id="chkSpot" checked /> Spot Drill Holes</label>
+      <label class="check-item"><input type="checkbox" id="chkChamfer" checked /> 2D Chamfer / Deburr</label>
+      <label class="check-item"><input type="checkbox" id="chkAutoGen" checked /> Auto-Generate Paths</label>
+    </div>
+    <div class="btn-row">
+      <button id="btnAnalyze" class="btn-primary" onclick="requestAnalyze()">Analyze Part &amp; Compute Feeds</button>
+      <button id="btnGenerate" class="btn-success" onclick="requestGenerate()" disabled>Create Toolpaths</button>
+    </div>
+  </div>
+
+  <!-- Status Banner -->
+  <div id="statusBox" class="note-box info hidden"></div>
+
+  <!-- Feature Summary -->
+  <div id="featureCard" class="card hidden">
+    <div class="card-title"><span>3. Part Feature Analysis</span><span id="toolCountLabel" style="color:var(--muted);"></span></div>
+    <div id="featureStats" class="stats-grid"></div>
+    <div id="featureNotes" style="font-size:11px;color:var(--muted);"></div>
+  </div>
+
+  <!-- Planned Operations -->
+  <div id="planCard" class="card hidden">
+    <div class="card-title">
+      <span>4. Planned Operations (Rust Physics)</span>
+      <span id="opCountLabel" style="color:var(--muted);">0 ops</span>
+    </div>
+    <div id="opsList"></div>
+    <div id="skippedList"></div>
+  </div>
+
+<script>
+  const state = {
+    presets: {},
+    unitSystem: 'metric',
+    plan: null,
+    selectedOpIds: new Set()
+  };
+
+  function sendAction(action, payload) {
+    if (window.adsk && window.adsk.fusionSendData) {
+      window.adsk.fusionSendData(action, JSON.stringify(payload || {}));
+    }
+  }
+
+  function showStatus(msg, kind) {
+    const el = document.getElementById('statusBox');
+    el.textContent = msg;
+    el.className = 'note-box ' + (kind || 'info');
+  }
+
+  function fmtLen(mm) {
+    if (state.unitSystem === 'imperial') return (mm / 25.4).toFixed(3) + ' in';
+    return Number(mm).toFixed(2) + ' mm';
+  }
+
+  function fmtFeed(mmpm) {
+    if (state.unitSystem === 'imperial') return (mmpm / 25.4).toFixed(1) + ' IPM';
+    return Math.round(mmpm) + ' mm/m';
+  }
+
+  function populateSelect(id, items, valKey, labelKey, selectedVal) {
+    const sel = document.getElementById(id);
+    sel.innerHTML = '';
+    if (!items || items.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '(None found)';
+      sel.appendChild(opt);
+      return;
+    }
+    items.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item[valKey];
+      opt.textContent = item[labelKey];
+      if (selectedVal && item[valKey] === selectedVal) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  function applyMachinePreset() {
+    const key = document.getElementById('machinePreset').value;
+    const p = state.presets[key];
+    if (!p) return;
+    document.getElementById('maxRpm').value = p.max_rpm;
+    document.getElementById('spindleHp').value = p.spindle_hp;
+    document.getElementById('maxFeed').value = p.max_feed_xy_mmpm;
+  }
+
+  function collectOptions() {
+    return {
+      setup_name: document.getElementById('setupSelect').value,
+      library_url: document.getElementById('librarySelect').value,
+      material: document.getElementById('materialSelect').value || 'alu',
+      aggressiveness_pct: Number(document.getElementById('aggSlider').value || 55),
+      radial_stock_to_leave_mm: Number(document.getElementById('radStock').value || 0.25),
+      axial_stock_to_leave_mm: Number(document.getElementById('axStock').value || 0.15),
+      max_rpm: Number(document.getElementById('maxRpm').value || 10000),
+      spindle_hp: Number(document.getElementById('spindleHp').value || 3.0),
+      max_feed_xy_mmpm: Number(document.getElementById('maxFeed').value || 7620),
+      enable_face: document.getElementById('chkFace').checked,
+      enable_rough: document.getElementById('chkRough').checked,
+      enable_rest_rough: document.getElementById('chkRest').checked,
+      enable_flat_finish: document.getElementById('chkFlat').checked,
+      enable_wall_finish: document.getElementById('chkWall').checked,
+      enable_3d_finish: document.getElementById('chk3d').checked,
+      enable_holes: document.getElementById('chkHoles').checked,
+      enable_spot_drill: document.getElementById('chkSpot').checked,
+      enable_chamfer: document.getElementById('chkChamfer').checked,
+      auto_generate_toolpaths: document.getElementById('chkAutoGen').checked
+    };
+  }
+
+  function requestAnalyze() {
+    const opts = collectOptions();
+    if (!opts.setup_name) { showStatus('Please create or select a CAM Setup first.', 'err'); return; }
+    if (!opts.library_url) { showStatus('Please select a Fusion Tool Library.', 'err'); return; }
+    document.getElementById('btnAnalyze').disabled = true;
+    document.getElementById('btnGenerate').disabled = true;
+    showStatus('Analyzing B-Rep geometry, matching tools & querying Rust Milling Calculator...', 'info');
+    sendAction('analyze', opts);
+  }
+
+  function requestGenerate() {
+    if (!state.plan) return;
+    const opIds = Array.from(state.selectedOpIds);
+    if (opIds.length === 0) { showStatus('Select at least one operation to create.', 'err'); return; }
+    document.getElementById('btnGenerate').disabled = true;
+    showStatus('Creating ' + opIds.length + ' CAM operation(s) in Fusion...', 'info');
+    sendAction('generate', {
+      setup_name: document.getElementById('setupSelect').value,
+      selected_op_ids: opIds,
+      auto_generate_toolpaths: document.getElementById('chkAutoGen').checked
+    });
+  }
+
+  function toggleOp(opId, checked) {
+    if (checked) state.selectedOpIds.add(opId);
+    else state.selectedOpIds.delete(opId);
+    const card = document.getElementById('card_' + opId);
+    if (card) card.classList.toggle('disabled', !checked);
+    document.getElementById('btnGenerate').disabled = state.selectedOpIds.size === 0;
+  }
+
+  function renderPlan(data) {
+    state.plan = data.plan;
+    state.unitSystem = data.plan.unit_system || 'metric';
+    state.selectedOpIds = new Set();
+    document.getElementById('unitLabel').textContent = 'Units: ' + (state.unitSystem === 'imperial' ? 'Imperial (in)' : 'Metric (mm)');
+
+    const f = data.plan.features;
+    const totalHoles = (f.hole_groups || []).reduce((acc, h) => acc + h.count, 0);
+    document.getElementById('toolCountLabel').textContent = (data.tool_count || 0) + ' tools in library';
+    document.getElementById('featureStats').innerHTML = `
+      <div class="stat"><div class="k">Part Size</div><div class="v">${fmtLen(f.part_size_mm[0])} × ${fmtLen(f.part_size_mm[1])}</div></div>
+      <div class="stat"><div class="k">Depth / Top Stock</div><div class="v">${fmtLen(f.max_machining_depth_mm)} / +${fmtLen(f.stock_top_allowance_mm)}</div></div>
+      <div class="stat"><div class="k">Features</div><div class="v">${(f.pockets||[]).length} Pkt · ${totalHoles} Hole · ${f.surface_3d_face_count} 3D</div></div>
+    `;
+    document.getElementById('featureNotes').innerHTML = (f.notes || []).map(n => '• ' + n).join('<br>');
+    document.getElementById('featureCard').classList.remove('hidden');
+
+    const ops = data.plan.operations || [];
+    document.getElementById('opCountLabel').textContent = ops.length + ' operation(s)';
+    const opsList = document.getElementById('opsList');
+    opsList.innerHTML = '';
+
+    ops.forEach(op => {
+      state.selectedOpIds.add(op.op_id);
+      const p = op.params;
+      const loadClass = p.load_pct > 85 ? 'load-high' : (p.load_pct > 65 ? 'load-warn' : 'load-ok');
+      const deflText = state.unitSystem === 'imperial'
+        ? (p.deflection_um / 25.4).toFixed(2) + ' thou'
+        : p.deflection_um.toFixed(1) + ' μm';
+      const tunedTag = p.auto_tuned ? '<span class="tag tuned">Auto-Tuned</span>' : '';
+      const warnsHtml = (p.warnings && p.warnings.length)
+        ? `<div class="warn-list">${p.warnings.map(w => '⚠ ' + w).join('<br>')}</div>`
+        : '';
+
+      const div = document.createElement('div');
+      div.className = 'op-card';
+      div.id = 'card_' + op.op_id;
+      div.innerHTML = `
+        <div class="op-head">
+          <label class="op-left">
+            <input type="checkbox" checked onchange="toggleOp('${op.op_id}', this.checked)" />
+            <span>${op.name}</span>
+          </label>
+          <div style="display:flex;gap:4px;">
+            ${tunedTag}
+            <span class="tag">${op.strategy}</span>
+          </div>
+        </div>
+        <div class="op-tool">T${op.tool.number} · ${op.tool.description} (${fmtLen(op.tool.diameter_mm)}, ${op.tool.flutes}FL, ${op.tool.tool_material}/${op.tool.coating})</div>
+        <div class="op-metrics">
+          <div><span>RPM</span><strong>${p.rpm}</strong></div>
+          <div><span>Feed</span><strong>${fmtFeed(p.feed_cutting_mmpm)}</strong></div>
+          <div><span>DOC / WOC</span><strong>${fmtLen(p.doc_mm)} / ${Math.round(p.woc_pct)}%</strong></div>
+          <div><span>Load / Defl</span><strong class="${loadClass}">${p.load_pct}% · ${deflText}</strong></div>
+        </div>
+        <div class="op-rationale">${op.rationale}</div>
+        ${warnsHtml}
+      `;
+      opsList.appendChild(div);
+    });
+
+    const skipped = data.plan.skipped_notes || [];
+    document.getElementById('skippedList').innerHTML = skipped.length
+      ? `<div class="warn-list" style="margin-top:8px;">${skipped.map(s => '• ' + s).join('<br>')}</div>`
+      : '';
+
+    document.getElementById('planCard').classList.remove('hidden');
+    document.getElementById('btnAnalyze').disabled = false;
+    document.getElementById('btnGenerate').disabled = ops.length === 0;
+    showStatus('Plan ready: ' + ops.length + ' operations calculated with Rust Milling Calculator.', 'ok');
+  }
+
+  window.fusionJavaScriptHandler = {
+    handle: function(action, dataStr) {
+      try {
+        const data = JSON.parse(dataStr || '{}');
+        if (action === 'init') {
+          const badge = document.getElementById('rustBadge');
+          if (data.rust_ok) {
+            badge.className = 'badge ok';
+            badge.innerHTML = '<span class="dot"></span>Rust API Ready';
+          } else {
+            badge.className = 'badge err';
+            badge.innerHTML = '<span class="dot"></span>Rust API Offline';
+          }
+          state.presets = data.machine_presets || {};
+          const presetList = Object.keys(state.presets).map(k => ({ id: k, name: state.presets[k].name }));
+          populateSelect('setupSelect', data.setups || [], 'name', 'name', data.active_setup);
+          populateSelect('librarySelect', data.libraries || [], 'url', 'name', data.default_library);
+          populateSelect('materialSelect', data.materials || [], 'key', 'name', data.default_material || 'alu');
+          populateSelect('machinePreset', presetList, 'id', 'name', data.default_preset || 'tormach_3hp');
+          applyMachinePreset();
+          if (data.unit_system) {
+            state.unitSystem = data.unit_system;
+            document.getElementById('unitLabel').textContent = 'Units: ' + (state.unitSystem === 'imperial' ? 'Imperial (in)' : 'Metric (mm)');
+          }
+          if (!data.rust_ok) {
+            showStatus(data.rust_message || 'Could not connect to Rust Milling Calculator.', 'err');
+          } else if (!(data.setups || []).length) {
+            showStatus('Switch to Manufacture workspace and create at least one CAM Setup, then click Refresh.', 'info');
+          } else {
+            showStatus('Ready. Select your tool library and material, then click Analyze Part & Compute Feeds.', 'info');
+          }
+        } else if (action === 'plan_result') {
+          renderPlan(data);
+        } else if (action === 'generate_result') {
+          document.getElementById('btnGenerate').disabled = false;
+          const errCount = (data.errors || []).length;
+          if (errCount > 0) {
+            showStatus(
+              `Created ${data.created_count} operation(s) with ${errCount} note(s): ${data.errors.join(' | ')}`,
+              data.created_count > 0 ? 'info' : 'err'
+            );
+          } else {
+            const genText = data.generation_started ? ' Toolpath generation started!' : '';
+            showStatus(`Created ${data.created_count} CAM operation(s) in Fusion.${genText}`, 'ok');
+          }
+        } else if (action === 'error') {
+          document.getElementById('btnAnalyze').disabled = false;
+          document.getElementById('btnGenerate').disabled = !state.plan;
+          showStatus(data.message || 'An error occurred.', 'err');
+        }
+      } catch (e) {
+        showStatus('UI parse error: ' + e.message, 'err');
+      }
+      return 'OK';
+    }
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => sendAction('ready', {}), 150);
+  });
+</script>
+</body>
+</html>
