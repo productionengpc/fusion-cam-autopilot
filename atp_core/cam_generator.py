@@ -35,12 +35,11 @@ def _set_float_or_expr(
                 continue
             if adsk.cam.ChoiceParameterValue.cast(p.value) is not None:
                 continue
-            # Prefer FloatParameterValue.value in Fusion's standardized internal units
-            # (cm, mm/min, rpm, rad) AND set explicit expression so dependent formulas update cleanly.
-            ok = False
+            # Prefer Fusion's explicit unit expression first (immune to internal unit differences);
+            # only fall back to FloatParameterValue.value if expression assignment throws.
             try:
                 p.expression = expression
-                ok = True
+                return True
             except Exception:
                 pass
             if internal_value is not None:
@@ -48,11 +47,9 @@ def _set_float_or_expr(
                 if fv is not None:
                     try:
                         fv.value = float(internal_value)
-                        ok = True
+                        return True
                     except Exception:
                         pass
-            if ok:
-                return True
         except Exception:
             continue
     return False

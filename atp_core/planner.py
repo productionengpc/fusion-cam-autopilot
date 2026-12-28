@@ -56,15 +56,19 @@ def build_machining_plan(
         fixture_bottom_entity=options.fixture_bottom_entity,
     )
 
-    # Effective machining depth respecting Fixture / Vise Z Depth Limit
+    # Effective machining depth respecting Fixture / Vise Z Depth Limit (without mutating caller's PartFeatures)
+    from dataclasses import replace
+
+    plan_features = features
     effective_depth_mm = features.max_machining_depth_mm
     fixture_bottom_z_mm: Optional[float] = None
     if plan.max_cut_depth_mm is not None:
         ref_top_z = features.stock_top_z_mm if plan.depth_limit_ref == "stock_top" else features.model_top_z_mm
         fixture_bottom_z_mm = ref_top_z - plan.max_cut_depth_mm
         effective_depth_mm = max(0.5, min(features.max_machining_depth_mm, features.stock_top_z_mm - fixture_bottom_z_mm))
-        # Clamp features depth copy for tool reach scoring (prefers rigid short tools when vise-clamped)
-        features.max_machining_depth_mm = effective_depth_mm
+        plan_features = replace(features, max_machining_depth_mm=effective_depth_mm)
+        plan.features = plan_features
+    features = plan_features
 
     if not tools:
         plan.skipped_notes.append("No usable cutting tools found in the selected tool library.")

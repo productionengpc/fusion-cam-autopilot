@@ -7,16 +7,17 @@ An automated 3-axis CAM toolpath planner for **Autodesk Fusion** that analyzes y
 - **Direct Rust Milling Calculator Bridge** (`atp_core/rust_client.py`)
   - Auto-connects to a running instance of `cnc_parameters_calculator.exe` or auto-starts it silently (`--no-browser`) in the background.
   - Queries `/api/materials`, `/api/calculate/advisor`, `/api/calculate/milling`, `/api/calculate/drilling`, and `/api/calculate/helical`.
+  - **Tool #9 Reference Lock (ON by default)**: Enforces shop-proven Tool #9 (`Ø9.48 mm` 4FL Carbide) cutting speed (`Vc`) and chipload (`fz`) benchmarks across all 10 materials while preserving full Rust chip-thinning, spindle load, and deflection physics.
   - **Physics Auto-Tuning Loop**: Automatically scales down DOC/WOC when spindle HP load or tool deflection exceeds machine safety thresholds.
-- **Fusion Tool Library Support** (`atp_core/tool_library.py` & `atp_core/tool_matcher.py`)
-  - Browse Active Document, Local, Cloud, and Sample tool libraries right in the panel.
-  - Normalizes Metric & Imperial tools, substrates (Carbide/HSS/Cobalt), and coatings (TiN, TiAlN, AlTiN, DLC, NaCo).
-  - Intelligently matches Face Mills, Primary & Rest Roughers, Flat/Wall Finishers (respecting minimum internal corner radius), 3D Ball/Bull-Nose Finishers, Spot Drills, Twist Drills (with automatic **Helical Bore** fallback when an exact drill size isn't in your library!), and Chamfer Mills.
-- **3-Axis B-Rep Geometry Analyzer** (`atp_core/geometry_analyzer.py`)
-  - Reads Setup WCS orientation, stock top allowance, machining depth, horizontal pocket floors, concave internal fillet radii, vertical hole groups (native Fusion `RecognizedHoleGroup` + B-Rep fallback), sloped/3D surfaces, and chamfers.
-  - Auto-detects Fusion document units (Metric mm / Imperial in).
-- **Docked CAM Planner UI** (`atp_ui/palette/plan_preview.html`)
-  - Preview every planned operation, tool assignment, RPM, Feed, DOC/WOC, Spindle Load %, Deflection, and Rust Calculator warnings before creating operations in Fusion.
+- **Hub, Cloud, Local & Document Tool Libraries** (`atp_core/tool_library.py`, `atp_core/tool_matcher.py`)
+  - Discovers Fusion Hub Library folders (`NsHubLibrariesCache`), synced Cloud `CAMTools`, Active Document, Local, and Sample libraries.
+  - Normalizes Metric & Imperial tools, substrates (Carbide/HSS/Cobalt), coatings (TiN, TiAlN, AlTiN, DLC, NaCo), and excludes broken tools and turning/boring bars from milling selection.
+  - Matches Face Mills, Primary & Rest Roughers, Flat/Wall Finishers (respecting minimum internal corner fillet radius), 3D Ball/Bull-Nose Finishers, Spot Drills, Twist Drills (with automatic **Helical Bore** fallback when an exact drill size isn't in your library), and Chamfer Mills.
+- **Shop-Floor Ready Controls** (`atp_core/cam_generator.py`, `atp_ui/palette/plan_preview.html`)
+  - **Fixture / Vise Z Depth Limit**: Type a max cut depth from Stock/Model Top **or** click **`⌖ Pick Plane / Face`** in Fusion to select a Construction Plane or vise jaw face parametrically (`bottomHeight_mode = "selection"`).
+  - **In-Place Updates (No Duplicates)**: Re-running **Create / Update** on the same Setup replaces previously generated Auto Toolpath operations while leaving manual operations untouched.
+  - **Tormach 1100MX Flood-Only Coolant**: Enforces Flood-only coolant (never Mist/MQL) by default, with configurable coolant policies.
+  - **Clean Barlow UI**: Clutter-free docked Fusion panel with collapsible Machine & Strategy drawers and per-operation generation status badges.
 
 ## Installation
 
@@ -37,7 +38,7 @@ Then in **Autodesk Fusion**:
 
 ## Configuration
 
-Edit `config.json` to change the path to `cnc_parameters_calculator.exe`, default machine presets, or safety limits (`max_spindle_load_pct`, `max_rough_deflection_um`, `max_finish_deflection_um`).
+Edit [config.json](config.json) to adjust the path to `cnc_parameters_calculator.exe`, default machine presets, coolant policy, Tool #9 reference default, or safety limits (`max_spindle_load_pct`, `max_rough_deflection_um`, `max_finish_deflection_um`).
 
 ## Running Tests
 

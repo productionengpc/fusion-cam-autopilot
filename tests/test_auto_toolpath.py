@@ -364,6 +364,87 @@ class TestAutoToolpath(unittest.TestCase):
         self.assertAlmostEqual(drill_op.target_hole_group.depth_mm, 11.0, delta=0.1)
         self.assertFalse(drill_op.target_hole_group.is_through)
 
+    def test_07_broken_tool_filter_and_taper_half_angle(self) -> None:
+        raw = json.dumps(
+            {
+                "data": [
+                    {
+                        "guid": "broken-1",
+                        "type": "flat end mill",
+                        "unit": "millimeters",
+                        "description": "9.48 broken flute",
+                        "BMC": "carbide",
+                        "post-process": {"number": 53},
+                        "geometry": {"DC": 9.48, "NOF": 4, "LCF": 29.0, "LB": 32.0, "OAL": 62.0},
+                    },
+                    {
+                        "guid": "boring-bar-1",
+                        "type": "boring bar",
+                        "unit": "millimeters",
+                        "description": "10mm Boring Bar",
+                        "BMC": "carbide",
+                        "post-process": {"number": 1},
+                        "geometry": {"DC": 10.0, "NOF": 1, "LCF": 20.0, "LB": 50.0, "OAL": 80.0},
+                    },
+                    {
+                        "guid": "chamfer-ta45",
+                        "type": "chamfer mill",
+                        "unit": "millimeters",
+                        "description": "6mm x 45 Engraving Tool",
+                        "BMC": "carbide",
+                        "post-process": {"number": 102},
+                        "geometry": {"DC": 6.3, "NOF": 2, "LCF": 9.0, "LB": 28.0, "OAL": 50.0, "TA": 45.0},
+                    },
+                ]
+            }
+        )
+        tools = parse_fusion_library_json(raw)
+        by_id = {t.tool_id: t for t in tools}
+        self.assertEqual(by_id["broken-1"].tool_type, "other")
+        self.assertEqual(by_id["boring-bar-1"].tool_type, "other")
+        self.assertEqual(by_id["chamfer-ta45"].tool_type, "chamfer_mill")
+        # TA=45 half-taper angle -> 90 deg included angle
+        self.assertAlmostEqual(by_id["chamfer-ta45"].tip_angle_deg, 90.0, places=1)
+
+    def test_08_feature_immutability_and_all_10_materials(self) -> None:
+        tools = parse_fusion_library_json(SAMPLE_FUSION_LIBRARY_JSON, library_name="ShopLib")
+        orig_features = PartFeatures(
+            setup_name="SetupImmut",
+            unit_system="metric",
+            stock_size_mm=[100.0, 80.0, 26.0],
+            part_size_mm=[96.0, 76.0, 25.0],
+            stock_top_z_mm=1.0,
+            model_top_z_mm=0.0,
+            model_bottom_z_mm=-25.0,
+            stock_top_allowance_mm=1.0,
+            max_machining_depth_mm=26.0,
+            has_flat_floors=True,
+            flat_floor_count=1,
+            has_vertical_walls=True,
+        )
+        plan = build_machining_plan(
+            orig_features,
+            tools,
+            PlanningOptions(material="alu", max_cut_depth_mm=10.0, depth_limit_ref="stock_top"),
+            self.rust_client,
+        )
+        # Caller's PartFeatures must NOT be mutated
+        self.assertAlmostEqual(orig_features.max_machining_depth_mm, 26.0, places=2)
+        self.assertAlmostEqual(plan.features.max_machining_depth_mm, 10.0, places=2)
+
+        # Verify all 10 Rust materials produce valid Tool #9 Ref / Scaled plans
+        for mat_key in ("alu", "mildSteel", "toolSteel", "stainless", "brass", "delrin", "titanium", "hardenedSteel", "wood", "inconel"):
+            p = build_machining_plan(
+                orig_features,
+                tools,
+                PlanningOptions(material=mat_key, enforce_tool9_ref=True, enable_holes=False, enable_chamfer=False),
+                self.rust_client,
+            )
+            self.assertGreaterEqual(len(p.operations), 2, f"Material {mat_key} produced too few ops")
+            for op in p.operations:
+                self.assertGreater(op.params.rpm, 100.0, f"{mat_key} {op.name}")
+                self.assertGreater(op.params.feed_cutting_mmpm, 10.0, f"{mat_key} {op.name}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

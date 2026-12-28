@@ -73,12 +73,25 @@ class AutoToolpathController:
 
     def show_palette(self) -> None:
         palettes = self.ui.palettes
+        # Clean up any legacy palette ID from older versions
+        try:
+            legacy = palettes.itemById("AutoToolpathCloudNCPalette")
+            if legacy is not None:
+                legacy.deleteMe()
+        except Exception:
+            pass
+
         existing = palettes.itemById(PALETTE_ID)
         if existing is not None:
-            self.palette = existing
-            self.palette.isVisible = True
-            self.push_init_state()
-            return
+            if self.palette is not None and existing == self.palette:
+                self.palette.isVisible = True
+                self.push_init_state()
+                return
+            # Palette survived from a previous session without our active handler -> recreate cleanly
+            try:
+                existing.deleteMe()
+            except Exception:
+                pass
 
         html_path = os.path.join(self.addin_dir, "atp_ui", "palette", "plan_preview.html")
         html_url = "file:///" + html_path.replace("\\", "/")
@@ -156,6 +169,7 @@ class AutoToolpathController:
                 "default_library": default_lib,
                 "default_material": defaults.get("material", "alu"),
                 "default_preset": defaults.get("machine_preset", "tormach_3hp"),
+                "defaults": defaults,
                 "machine_presets": self.config.get("machine_presets", {}),
                 "unit_system": detect_document_unit_system(self.app),
             },
@@ -312,7 +326,20 @@ class AutoToolpathController:
             self.send_to_html("error", {"message": "Active document is not in Manufacture/CAM mode."})
             return
 
-        setup = self._find_setup_by_name(cam, str(payload.get("setup_name", self._last_plan.setup_name)))
+        requested_setup = str(payload.get("setup_name", self._last_plan.setup_name))
+        if requested_setup and requested_setup != self._last_plan.setup_name:
+            self.send_to_html(
+                "error",
+                {
+                    "message": (
+                        f"Selected setup changed to '{requested_setup}' (plan was for '{self._last_plan.setup_name}'). "
+                        "Click Analyze & Plan first."
+                    )
+                },
+            )
+            return
+
+        setup = self._find_setup_by_name(cam, requested_setup)
         if setup is None:
             self.send_to_html("error", {"message": "Target CAM Setup no longer exists."})
             return
@@ -331,9 +358,10 @@ class AutoToolpathController:
     def dispose(self) -> None:
         self.rust_client.shutdown()
         try:
-            pal = self.ui.palettes.itemById(PALETTE_ID)
-            if pal:
-                pal.deleteMe()
+            for pid in (PALETTE_ID, "AutoToolpathCloudNCPalette"):
+                pal = self.ui.palettes.itemById(pid)
+                if pal:
+                    pal.deleteMe()
         except Exception:
             pass
         try:

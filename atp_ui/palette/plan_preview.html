@@ -449,7 +449,7 @@
         <label for="setupSelect">CAM Setup</label>
         <span id="unitLabel" class="field-hint">Metric (mm)</span>
       </div>
-      <select id="setupSelect"></select>
+      <select id="setupSelect" onchange="onSetupChanged()"></select>
     </div>
 
     <div class="field">
@@ -606,6 +606,23 @@
     selectedOpIds: new Set(),
     pickedPlane: null
   };
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function onSetupChanged() {
+    clearPickedPlane();
+    state.plan = null;
+    state.selectedOpIds = new Set();
+    document.getElementById('btnGenerate').disabled = true;
+    showStatus('Setup changed — click Analyze & Plan to plan for the selected setup.', 'info');
+  }
 
   function sendAction(action, payload) {
     if (window.adsk && window.adsk.fusionSendData) {
@@ -861,9 +878,9 @@
         ? (p.deflection_um / 25.4).toFixed(2) + ' th'
         : p.deflection_um.toFixed(1) + ' μm';
       const tunedTag = p.auto_tuned ? '<span class="tag tuned">Tuned</span>' : '';
-      const refTag = p.ref_tag ? `<span class="tag" style="background:rgba(217,154,61,0.18);color:#fbbf24;">★ ${p.ref_tag}</span>` : '';
+      const refTag = p.ref_tag ? `<span class="tag" style="background:rgba(217,154,61,0.18);color:#fbbf24;">★ ${escHtml(p.ref_tag)}</span>` : '';
       const warnsHtml = (p.warnings && p.warnings.length)
-        ? `<div class="warn-note">${p.warnings.join(' · ')}</div>`
+        ? `<div class="warn-note">${p.warnings.map(escHtml).join(' · ')}</div>`
         : '';
 
       const div = document.createElement('div');
@@ -872,17 +889,17 @@
       div.innerHTML = `
         <div class="op-top">
           <label class="op-title">
-            <input type="checkbox" checked onchange="toggleOp('${op.op_id}', this.checked)" />
-            <span>${op.name}</span>
+            <input type="checkbox" checked onchange="toggleOp('${escHtml(op.op_id)}', this.checked)" />
+            <span>${escHtml(op.name)}</span>
           </label>
-          <div class="tags">${refTag}${tunedTag}<span class="tag">${op.strategy}</span></div>
+          <div class="tags">${refTag}${tunedTag}<span class="tag">${escHtml(op.strategy)}</span></div>
         </div>
-        <div class="op-sub">T${op.tool.number} · ${op.tool.description} · ${op.tool.flutes}FL ${op.tool.tool_material} · Vc ${p.vc_m_min.toFixed(1)} m/m · fz ${p.chipload_mm.toFixed(3)} mm</div>
+        <div class="op-sub">T${escHtml(op.tool.number)} · ${escHtml(op.tool.description)} · ${escHtml(op.tool.flutes)}FL ${escHtml(op.tool.tool_material)} · Vc ${Number(p.vc_m_min).toFixed(1)} m/m · fz ${Number(p.chipload_mm).toFixed(3)} mm</div>
         <div class="op-grid">
-          <div><span>RPM</span><strong>${p.rpm}</strong></div>
-          <div><span>Feed</span><strong>${fmtFeed(p.feed_cutting_mmpm)}</strong></div>
-          <div><span>DOC / WOC</span><strong>${fmtLen(p.doc_mm)} · ${Math.round(p.woc_pct)}%</strong></div>
-          <div><span>Load · Defl</span><strong class="${loadClass}">${p.load_pct}% · ${deflText}</strong></div>
+          <div><span>RPM</span><strong>${escHtml(p.rpm)}</strong></div>
+          <div><span>Feed</span><strong>${escHtml(fmtFeed(p.feed_cutting_mmpm))}</strong></div>
+          <div><span>DOC / WOC</span><strong>${escHtml(fmtLen(p.doc_mm))} · ${Math.round(p.woc_pct)}%</strong></div>
+          <div><span>Load · Defl</span><strong class="${loadClass}">${escHtml(p.load_pct)}% · ${escHtml(deflText)}</strong></div>
         </div>
         ${warnsHtml}
       `;
@@ -891,7 +908,7 @@
 
     const skipped = data.plan.skipped_notes || [];
     document.getElementById('skippedList').innerHTML = skipped.length
-      ? `<div class="warn-note">${skipped.join('<br>')}</div>`
+      ? `<div class="warn-note">${skipped.map(escHtml).join('<br>')}</div>`
       : '';
 
     document.getElementById('planWrap').classList.remove('hidden');
@@ -920,6 +937,24 @@
           populateSelect('materialSelect', data.materials || [], 'key', 'name', data.default_material || 'alu');
           populateSelect('machinePreset', presetList, 'id', 'name', data.default_preset || 'tormach_3hp');
           applyMachinePreset();
+          const defs = data.defaults || {};
+          if (typeof defs.enforce_tool9_ref === 'boolean') {
+            document.getElementById('chkTool9Ref').checked = defs.enforce_tool9_ref;
+          }
+          if (defs.aggressiveness_pct != null) {
+            document.getElementById('aggSlider').value = defs.aggressiveness_pct;
+            document.getElementById('aggVal').textContent = defs.aggressiveness_pct + '%';
+          }
+          if (defs.radial_stock_to_leave_mm != null) {
+            document.getElementById('radStock').value = defs.radial_stock_to_leave_mm;
+          }
+          if (defs.axial_stock_to_leave_mm != null) {
+            document.getElementById('axStock').value = defs.axial_stock_to_leave_mm;
+          }
+          if (defs.coolant_mode && document.getElementById('coolantMode')) {
+            document.getElementById('coolantMode').value = defs.coolant_mode;
+            updateSummaries();
+          }
           if (data.unit_system) {
             state.unitSystem = data.unit_system;
             document.getElementById('unitLabel').textContent = state.unitSystem === 'imperial' ? 'Imperial (in)' : 'Metric (mm)';

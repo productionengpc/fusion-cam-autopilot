@@ -100,6 +100,12 @@ def measure_plane_or_face_in_setup(app: Any, setup: Any, entity: Any) -> Tuple[b
 
     # Determine Setup stock top & model top Z in WCS
     features = analyze_fusion_setup(app, setup)
+    if plane_z_mm >= features.stock_top_z_mm - 0.05:
+        return (
+            False,
+            f"Selected plane (Z={plane_z_mm:.2f} mm) is at or above Stock Top (Z={features.stock_top_z_mm:.2f} mm). Pick a plane below the top of the part.",
+            {},
+        )
     depth_stock = max(0.0, features.stock_top_z_mm - plane_z_mm)
     depth_model = max(0.0, features.model_top_z_mm - plane_z_mm)
 

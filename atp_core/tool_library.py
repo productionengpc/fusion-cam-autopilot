@@ -141,17 +141,25 @@ def parse_fusion_tool_dict(
         else:
             tool_type = "bull_nose"
 
-    tip_angle_raw = geom.get("SIG", geom.get("PA", geom.get("TA")))
+    sig_raw = geom.get("SIG", geom.get("PA"))
+    ta_raw = geom.get("TA")
     try:
-        tip_angle_deg = float(tip_angle_raw) if tip_angle_raw is not None else (
-            90.0 if tool_type in ("chamfer_mill", "spot_drill") else 118.0
-        )
+        if sig_raw is not None:
+            tip_angle_deg = float(sig_raw)
+            if 0.1 < tip_angle_deg < 3.2:
+                import math
+                tip_angle_deg = math.degrees(tip_angle_deg)
+        elif ta_raw is not None and float(ta_raw) > 0.0:
+            # Fusion stores TA as half-taper angle (e.g., 45 deg -> 90 deg included chamfer angle)
+            ta_val = float(ta_raw)
+            if 0.05 < ta_val < 1.6:
+                import math
+                ta_val = math.degrees(ta_val)
+            tip_angle_deg = ta_val * 2.0 if ta_val <= 60.0 else ta_val
+        else:
+            tip_angle_deg = 90.0 if tool_type in ("chamfer_mill", "spot_drill") else 118.0
     except (TypeError, ValueError):
         tip_angle_deg = 118.0
-
-    if 0.1 < tip_angle_deg < 3.2:
-        import math
-        tip_angle_deg = math.degrees(tip_angle_deg)
 
     number = int(post.get("number", data.get("number", 0)) or 0)
     description = str(data.get("description") or data.get("name") or "").strip()
