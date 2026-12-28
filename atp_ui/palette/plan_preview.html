@@ -474,17 +474,21 @@
       </div>
     </div>
 
-    <div class="row-2" style="margin-top:8px;">
-      <div class="field">
-        <label for="maxDepthLimit">Fixture Z Limit (<span id="depthUnitLbl">mm</span>)</label>
-        <input id="maxDepthLimit" type="number" placeholder="Full part depth" min="0" step="0.5" />
+    <div class="field" style="margin-top:8px;">
+      <div class="field-head">
+        <label for="maxDepthLimit">Fixture / Vise Z Limit (<span id="depthUnitLbl">mm</span>)</label>
+        <button type="button" id="btnPickPlane" onclick="requestPickPlane()" style="background:none;border:none;color:var(--accent);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0;">⌖ Pick Plane / Face</button>
       </div>
-      <div class="field">
-        <label for="depthRefSelect">Measured From</label>
-        <select id="depthRefSelect">
-          <option value="stock_top">Stock Top</option>
-          <option value="model_top">Model Top</option>
+      <div class="row-2">
+        <input id="maxDepthLimit" type="number" placeholder="Full part depth" min="0" step="0.5" oninput="onManualDepthTyped()" />
+        <select id="depthRefSelect" onchange="onDepthRefChanged()">
+          <option value="stock_top">From Stock Top</option>
+          <option value="model_top">From Model Top</option>
         </select>
+      </div>
+      <div id="pickedPlaneChip" class="hidden" style="margin-top:5px;display:none;align-items:center;justify-content:space-between;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.28);border-radius:6px;padding:4px 9px;font-size:12px;color:#bae6fd;">
+        <span id="pickedPlaneText"></span>
+        <button type="button" onclick="clearPickedPlane()" style="background:none;border:none;color:#bae6fd;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;" title="Clear selected plane">×</button>
       </div>
     </div>
 
@@ -599,7 +603,8 @@
     presets: {},
     unitSystem: 'metric',
     plan: null,
-    selectedOpIds: new Set()
+    selectedOpIds: new Set(),
+    pickedPlane: null
   };
 
   function sendAction(action, payload) {
@@ -716,6 +721,52 @@
     updateSummaries();
   }
 
+  function requestPickPlane() {
+    const setupName = document.getElementById('setupSelect').value;
+    if (!setupName) { showStatus('Select a CAM Setup first.', 'err'); return; }
+    showStatus('Click a Construction Plane or horizontal Planar Face in the Fusion viewport (Esc to cancel)...', 'info');
+    sendAction('pick_z_plane', { setup_name: setupName });
+  }
+
+  function applyPickedPlaneToInput() {
+    if (!state.pickedPlane) return;
+    const ref = document.getElementById('depthRefSelect').value;
+    const depthMm = ref === 'model_top'
+      ? state.pickedPlane.depth_from_model_top_mm
+      : state.pickedPlane.depth_from_stock_top_mm;
+    const displayVal = state.unitSystem === 'imperial'
+      ? (depthMm / 25.4).toFixed(3)
+      : depthMm.toFixed(2);
+    document.getElementById('maxDepthLimit').value = displayVal;
+    const chip = document.getElementById('pickedPlaneChip');
+    document.getElementById('pickedPlaneText').textContent = `⌖ ${state.pickedPlane.label} (${fmtLen(depthMm)} below top)`;
+    chip.classList.remove('hidden');
+    chip.style.display = 'flex';
+  }
+
+  function onDepthRefChanged() {
+    if (state.pickedPlane) applyPickedPlaneToInput();
+  }
+
+  function onManualDepthTyped() {
+    if (state.pickedPlane) {
+      state.pickedPlane = null;
+      const chip = document.getElementById('pickedPlaneChip');
+      chip.classList.add('hidden');
+      chip.style.display = 'none';
+      sendAction('clear_z_plane', {});
+    }
+  }
+
+  function clearPickedPlane() {
+    state.pickedPlane = null;
+    document.getElementById('maxDepthLimit').value = '';
+    const chip = document.getElementById('pickedPlaneChip');
+    chip.classList.add('hidden');
+    chip.style.display = 'none';
+    sendAction('clear_z_plane', {});
+  }
+
   function collectOptions() {
     const rawDepth = document.getElementById('maxDepthLimit').value;
     let maxDepthMm = null;
@@ -732,6 +783,7 @@
       axial_stock_to_leave_mm: Number(document.getElementById('axStock').value || 0.15),
       max_cut_depth_mm: maxDepthMm,
       depth_limit_ref: document.getElementById('depthRefSelect').value || 'stock_top',
+      use_picked_plane: Boolean(state.pickedPlane),
       coolant_mode: document.getElementById('coolantMode').value || 'flood_only',
       max_rpm: Number(document.getElementById('maxRpm').value || 10000),
       spindle_hp: Number(document.getElementById('spindleHp').value || 3.0),
@@ -880,6 +932,12 @@
           } else {
             document.getElementById('statusBox').classList.add('hidden');
           }
+        } else if (action === 'z_plane_picked') {
+          state.pickedPlane = data;
+          applyPickedPlaneToInput();
+          showStatus(`Fixture Z Floor set to ${data.label}. Click Analyze & Plan to apply.`, 'ok');
+        } else if (action === 'z_plane_cancelled') {
+          showStatus('Plane selection cancelled.', 'info');
         } else if (action === 'plan_result') {
           renderPlan(data);
         } else if (action === 'generate_result') {

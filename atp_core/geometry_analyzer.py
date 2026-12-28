@@ -76,6 +76,58 @@ def _to_wcs_vec(vec: Any, inv_mat: Any) -> Tuple[float, float, float]:
     return (v.x / length, v.y / length, v.z / length)
 
 
+def measure_plane_or_face_in_setup(app: Any, setup: Any, entity: Any) -> Tuple[bool, str, Dict[str, Any]]:
+    """Measure a selected ConstructionPlane or planar BRepFace in the active Setup WCS.
+
+    Returns (ok, error_or_label, info_dict) containing plane_z_mm, depth_from_stock_top_mm,
+    depth_from_model_top_mm, and display label.
+    """
+    if not HAS_FUSION:
+        return False, "Fusion API unavailable.", {}
+
+    inv_mat = _get_wcs_inv_matrix(setup)
+    geom = getattr(entity, "geometry", None)
+    plane = adsk.core.Plane.cast(geom) if geom is not None else None
+    if plane is None:
+        return False, "Selected entity is not a Construction Plane or planar face.", {}
+
+    normal_wcs = _to_wcs_vec(plane.normal, inv_mat)
+    if abs(normal_wcs[2]) < 0.95:
+        return False, "Selected plane/face is not horizontal relative to the Setup Z axis.", {}
+
+    pt = getattr(entity, "pointOnFace", None) or plane.origin
+    _, _, plane_z_mm = _to_wcs_point_mm(pt, inv_mat)
+
+    # Determine Setup stock top & model top Z in WCS
+    features = analyze_fusion_setup(app, setup)
+    depth_stock = max(0.0, features.stock_top_z_mm - plane_z_mm)
+    depth_model = max(0.0, features.model_top_z_mm - plane_z_mm)
+
+    otype = getattr(entity, "objectType", "")
+    if otype == adsk.fusion.ConstructionPlane.classType():
+        name = getattr(entity, "name", "") or "Construction Plane"
+        label = f"Plane: {name}"
+    else:
+        body_name = ""
+        try:
+            body_name = entity.body.name
+        except Exception:
+            pass
+        label = f"Face: {body_name}" if body_name else "Planar Face"
+
+    return (
+        True,
+        label,
+        {
+            "label": label,
+            "plane_z_mm": round(plane_z_mm, 3),
+            "depth_from_stock_top_mm": round(depth_stock, 3),
+            "depth_from_model_top_mm": round(depth_model, 3),
+            "unit_system": features.unit_system,
+        },
+    )
+
+
 def _bbox_in_wcs_mm(bbox: Any, inv_mat: Any) -> Tuple[Tuple[float, float, float], Tuple[float, float, float]]:
     mn = bbox.minPoint
     mx = bbox.maxPoint

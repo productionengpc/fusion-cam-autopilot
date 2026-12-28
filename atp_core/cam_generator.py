@@ -224,35 +224,47 @@ def _apply_stock_to_leave(params: Any, radial_mm: float, axial_mm: float) -> Non
 
 
 def _apply_fixture_depth_limit(params: Any, op: PlannedOperation, plan: MachiningPlan) -> None:
-    """Clamp Fusion operation Bottom Height to protect vise jaws / fixtures from tool collisions."""
-    if plan.max_cut_depth_mm is None or plan.max_cut_depth_mm <= 0.05:
+    """Clamp Fusion operation Bottom Height using a picked Plane/Face OR numeric depth offset."""
+    has_plane = plan.fixture_bottom_entity is not None
+    has_depth = plan.max_cut_depth_mm is not None and plan.max_cut_depth_mm > 0.05
+    if not has_plane and not has_depth:
         return
-    # Facing & spot drilling stay near the top; only clamp depth-cutting strategies
+    # Facing, spot drilling & chamfering stay near the top; only clamp depth-cutting strategies
     if op.role in ("facing", "spot_drilling", "chamfering"):
         return
 
-    depth_mm = float(plan.max_cut_depth_mm)
+    depth_mm = float(plan.max_cut_depth_mm) if has_depth else 0.0
     if plan.depth_limit_ref == "model_top":
         mode_tokens = ["from model top", "model top", "modeltop"]
     else:
         mode_tokens = ["from stock top", "stock top", "stocktop"]
 
-    if op.role == "drilling":
-        # Only clamp a drill if its hole bottom would otherwise plunge past the fixture Z ceiling
-        hg = op.target_hole_group
-        ref_top_z = (
-            plan.features.model_top_z_mm if plan.depth_limit_ref == "model_top" else plan.features.stock_top_z_mm
-        )
-        fixture_z = ref_top_z - depth_mm
-        if hg is not None and hg.bottom_z_mm <= fixture_z + 0.05:
-            _set_bool(params, ["drillTipThroughBottom"], False)
+    def _bind_plane_or_offset() -> None:
+        # 1. Prefer Fusion's parametric Selection bottom height when a Construction Plane / Face was picked
+        if has_plane:
+            if _set_choice(params, ["bottomHeight_mode"], ["selection", "from selection"]):
+                if _set_cad_objects(params, ["bottomHeight_ref"], [plan.fixture_bottom_entity]):
+                    _set_float_or_expr(params, ["bottomHeight_offset"], 0.0, "0 mm")
+                    return
+        # 2. Fallback (or manual numeric mode): exact offset below Stock Top / Model Top
+        if has_depth:
             _set_choice(params, ["bottomHeight_mode"], mode_tokens)
             _set_float_or_expr(params, ["bottomHeight_offset"], -depth_mm / 10.0, f"-{depth_mm:.3f} mm")
+
+    if op.role == "drilling":
+        hg = op.target_hole_group
+        if has_depth:
+            ref_top_z = (
+                plan.features.model_top_z_mm if plan.depth_limit_ref == "model_top" else plan.features.stock_top_z_mm
+            )
+            fixture_z = ref_top_z - depth_mm
+            if hg is not None and hg.bottom_z_mm <= fixture_z + 0.05:
+                _set_bool(params, ["drillTipThroughBottom"], False)
+                _bind_plane_or_offset()
         return
 
     # 3D Adaptive, Rest Adaptive, Flat, Contour, Scallop, Helical Bore
-    _set_choice(params, ["bottomHeight_mode"], mode_tokens)
-    _set_float_or_expr(params, ["bottomHeight_offset"], -depth_mm / 10.0, f"-{depth_mm:.3f} mm")
+    _bind_plane_or_offset()
 
 
 def _remove_previous_managed_operations(setup: Any, debug_lines: List[str]) -> int:

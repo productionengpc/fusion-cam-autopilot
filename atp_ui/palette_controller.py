@@ -11,7 +11,11 @@ import adsk.cam
 import adsk.core
 
 from atp_core.cam_generator import generate_fusion_operations
-from atp_core.geometry_analyzer import analyze_fusion_setup, detect_document_unit_system
+from atp_core.geometry_analyzer import (
+    analyze_fusion_setup,
+    detect_document_unit_system,
+    measure_plane_or_face_in_setup,
+)
 from atp_core.models import MachineProfile, MachiningPlan, PlanningOptions
 from atp_core.planner import build_machining_plan
 from atp_core.rust_client import DEFAULT_RUST_EXE, RustCalculatorClient
@@ -41,6 +45,8 @@ class AutoToolpathController:
         self.palette: Optional[adsk.core.Palette] = None
         self._handlers: List[Any] = []
         self._last_plan: Optional[MachiningPlan] = None
+        self._fixture_plane_entity: Any = None
+        self._fixture_plane_label: str = ""
         self._custom_event: Optional[adsk.core.CustomEvent] = None
 
         self._register_custom_event()
@@ -168,6 +174,15 @@ class AutoToolpathController:
             if action == "generate":
                 self._do_generate(payload)
                 return
+
+            if action == "pick_z_plane":
+                self._do_pick_z_plane(payload)
+                return
+
+            if action == "clear_z_plane":
+                self._fixture_plane_entity = None
+                self._fixture_plane_label = ""
+                return
         except Exception as exc:
             tb = traceback.format_exc()
             self.app.log(f"[AutoToolpath Error] {tb}")
@@ -211,6 +226,14 @@ class AutoToolpathController:
             except (TypeError, ValueError):
                 max_cut_depth_mm = None
 
+        use_plane_entity = bool(payload.get("use_picked_plane", False)) and (self._fixture_plane_entity is not None)
+        if not use_plane_entity:
+            plane_ent = None
+            plane_lbl = ""
+        else:
+            plane_ent = self._fixture_plane_entity
+            plane_lbl = self._fixture_plane_label
+
         options = PlanningOptions(
             material=str(payload.get("material", "alu")),
             enforce_tool9_ref=bool(payload.get("enforce_tool9_ref", defaults.get("enforce_tool9_ref", True))),
@@ -219,6 +242,8 @@ class AutoToolpathController:
             axial_stock_to_leave_mm=float(payload.get("axial_stock_to_leave_mm", 0.15)),
             max_cut_depth_mm=max_cut_depth_mm,
             depth_limit_ref=str(payload.get("depth_limit_ref", "stock_top")),
+            fixture_bottom_entity=plane_ent,
+            fixture_bottom_label=plane_lbl,
             enable_face=bool(payload.get("enable_face", True)),
             enable_rough=bool(payload.get("enable_rough", True)),
             enable_rest_rough=bool(payload.get("enable_rest_rough", True)),
@@ -243,6 +268,39 @@ class AutoToolpathController:
                 "plan": plan.to_public_dict(),
             },
         )
+
+    def _do_pick_z_plane(self, payload: Dict[str, Any]) -> None:
+        cam = self._get_cam()
+        if cam is None or cam.setups.count == 0:
+            self.send_to_html("error", {"message": "Create or select a CAM Setup before picking a Z-limit plane."})
+            return
+
+        setup = self._find_setup_by_name(cam, str(payload.get("setup_name", "")))
+        if setup is None:
+            self.send_to_html("error", {"message": "Selected CAM Setup could not be found."})
+            return
+
+        try:
+            sel = self.ui.selectEntity(
+                "Select a Construction Plane or horizontal Planar Face as the Fixture Z Floor (Esc to cancel)",
+                "ConstructionPlanes,PlanarFaces",
+            )
+        except Exception:
+            self.send_to_html("z_plane_cancelled", {})
+            return
+
+        if sel is None or sel.entity is None:
+            self.send_to_html("z_plane_cancelled", {})
+            return
+
+        ok, msg, info = measure_plane_or_face_in_setup(self.app, setup, sel.entity)
+        if not ok:
+            self.send_to_html("error", {"message": msg})
+            return
+
+        self._fixture_plane_entity = sel.entity
+        self._fixture_plane_label = info.get("label", msg)
+        self.send_to_html("z_plane_picked", info)
 
     def _do_generate(self, payload: Dict[str, Any]) -> None:
         if self._last_plan is None:

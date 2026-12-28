@@ -290,6 +290,8 @@ class PlanningOptions:
     axial_stock_to_leave_mm: float = 0.15
     max_cut_depth_mm: Optional[float] = None     # Fixture/vise Z clearance limit below top
     depth_limit_ref: str = "stock_top"           # "stock_top" or "model_top"
+    fixture_bottom_entity: Any = field(default=None, repr=False)
+    fixture_bottom_label: str = ""
     enable_face: bool = True
     enable_rough: bool = True
     enable_rest_rough: bool = True
@@ -315,6 +317,8 @@ class MachiningPlan:
     calculator_url: str = ""
     max_cut_depth_mm: Optional[float] = None
     depth_limit_ref: str = "stock_top"
+    fixture_bottom_label: str = ""
+    fixture_bottom_entity: Any = field(default=None, repr=False)
 
     def to_public_dict(self) -> Dict[str, Any]:
         return {
@@ -324,6 +328,7 @@ class MachiningPlan:
             "calculator_url": self.calculator_url,
             "max_cut_depth_mm": round(self.max_cut_depth_mm, 3) if self.max_cut_depth_mm else None,
             "depth_limit_ref": self.depth_limit_ref,
+            "fixture_bottom_label": self.fixture_bottom_label,
             "features": self.features.to_public_dict(),
             "operations": [op.to_public_dict() for op in self.operations],
             "skipped_notes": list(self.skipped_notes),

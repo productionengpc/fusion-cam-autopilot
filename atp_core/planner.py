@@ -52,6 +52,8 @@ def build_machining_plan(
             else None
         ),
         depth_limit_ref=options.depth_limit_ref if options.depth_limit_ref in ("stock_top", "model_top") else "stock_top",
+        fixture_bottom_label=options.fixture_bottom_label or "",
+        fixture_bottom_entity=options.fixture_bottom_entity,
     )
 
     # Effective machining depth respecting Fixture / Vise Z Depth Limit
