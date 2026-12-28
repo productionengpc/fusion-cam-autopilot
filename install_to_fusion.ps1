@@ -35,7 +35,7 @@ if ($UseJunction) {
 } else {
     Write-Host "Copying AutoToolpath files to: $TargetDir" -ForegroundColor Cyan
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
-    $CopyItems = @("AutoToolpath.manifest", "AutoToolpath.py", "config.json", "core", "ui")
+    $CopyItems = @("AutoToolpath.manifest", "AutoToolpath.py", "config.json", "atp_core", "atp_ui", "resources")
     foreach ($rel in $CopyItems) {
         $src = Join-Path $SourceDir $rel
         $dst = Join-Path $TargetDir $rel

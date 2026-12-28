@@ -10,12 +10,12 @@ from typing import Any, Dict, List, Optional
 import adsk.cam
 import adsk.core
 
-from core.cam_generator import generate_fusion_operations
-from core.geometry_analyzer import analyze_fusion_setup, detect_document_unit_system
-from core.models import MachineProfile, MachiningPlan, PlanningOptions
-from core.planner import build_machining_plan
-from core.rust_client import DEFAULT_RUST_EXE, RustCalculatorClient
-from core.tool_library import list_fusion_tool_libraries, load_tools_from_fusion_library
+from atp_core.cam_generator import generate_fusion_operations
+from atp_core.geometry_analyzer import analyze_fusion_setup, detect_document_unit_system
+from atp_core.models import MachineProfile, MachiningPlan, PlanningOptions
+from atp_core.planner import build_machining_plan
+from atp_core.rust_client import DEFAULT_RUST_EXE, RustCalculatorClient
+from atp_core.tool_library import list_fusion_tool_libraries, load_tools_from_fusion_library
 
 
 PALETTE_ID = "AutoToolpathCloudNCPalette"
@@ -74,7 +74,7 @@ class AutoToolpathController:
             self.push_init_state()
             return
 
-        html_path = os.path.join(self.addin_dir, "ui", "palette", "plan_preview.html")
+        html_path = os.path.join(self.addin_dir, "atp_ui", "palette", "plan_preview.html")
         html_url = "file:///" + html_path.replace("\\", "/")
 
         self.palette = palettes.add(

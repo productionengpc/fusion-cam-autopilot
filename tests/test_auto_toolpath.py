@@ -11,10 +11,10 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from core.models import HoleGroupFeature, MachineProfile, PartFeatures, PlanningOptions, PocketFeature
-from core.planner import build_machining_plan
-from core.rust_client import DEFAULT_RUST_EXE, RustCalculatorClient
-from core.tool_library import parse_fusion_library_json
+from atp_core.models import HoleGroupFeature, MachineProfile, PartFeatures, PlanningOptions, PocketFeature
+from atp_core.planner import build_machining_plan
+from atp_core.rust_client import DEFAULT_RUST_EXE, RustCalculatorClient
+from atp_core.tool_library import parse_fusion_library_json
 
 
 SAMPLE_FUSION_LIBRARY_JSON = json.dumps(
