@@ -1,7 +1,9 @@
-"""Fusion 360 CAM operation builder that turns a MachiningPlan into live Setup toolpaths."""
+"""Fusion 360 CAM operation builder that turns a MachiningPlan into generated Setup toolpaths."""
 
 from __future__ import annotations
 
+import json
+import time
 from typing import Any, Dict, List, Optional, Sequence
 
 from .models import MachiningPlan, PlannedOperation
@@ -16,33 +18,39 @@ except ImportError:
 
 
 def _set_expr(op_input: Any, names: Sequence[str], expression: str) -> bool:
-    """Safely assign a Fusion parameter expression across candidate parameter names."""
+    """Safely assign a numeric/unit expression ONLY to non-boolean, non-choice parameters."""
     params = op_input.parameters
     for name in names:
         p = params.itemByName(name)
-        if p is not None:
-            try:
-                p.expression = expression
-                return True
-            except Exception:
+        if p is None:
+            continue
+        try:
+            # Never overwrite a boolean or choice parameter with a numeric/length expression
+            if adsk.cam.BooleanParameterValue.cast(p.value) is not None:
                 continue
+            if adsk.cam.ChoiceParameterValue.cast(p.value) is not None:
+                continue
+            p.expression = expression
+            return True
+        except Exception:
+            continue
     return False
 
 
 def _set_bool(op_input: Any, names: Sequence[str], value: bool) -> bool:
+    """Safely assign a boolean value ONLY to BooleanParameterValue parameters."""
     params = op_input.parameters
     for name in names:
         p = params.itemByName(name)
-        if p is not None:
-            try:
-                bv = adsk.cam.BooleanParameterValue.cast(p.value)
-                if bv is not None:
-                    bv.value = bool(value)
-                    return True
-                p.expression = "true" if value else "false"
+        if p is None:
+            continue
+        try:
+            bv = adsk.cam.BooleanParameterValue.cast(p.value)
+            if bv is not None:
+                bv.value = bool(value)
                 return True
-            except Exception:
-                continue
+        except Exception:
+            continue
     return False
 
 
@@ -79,21 +87,27 @@ def _set_cad_objects(op_input: Any, names: Sequence[str], entities: List[Any]) -
             cad_val.value = list(entities)
             return True
         except Exception:
-            try:
-                col = adsk.core.ObjectCollection.create()
-                for ent in entities:
-                    col.add(ent)
-                cad_val = adsk.cam.CadObjectParameterValue.cast(p.value)
-                if cad_val is not None:
-                    cad_val.value = col
-                    return True
-            except Exception:
-                continue
+            continue
     return False
 
 
-def _create_operation_input(setup: Any, strategy_aliases: Sequence[str]) -> Optional[Any]:
-    for strat in strategy_aliases:
+def _compatible_strategy_names(setup: Any) -> set:
+    try:
+        strats = setup.operations.compatibleStrategies
+        return {s.name for s in strats} if strats else set()
+    except Exception:
+        return set()
+
+
+def _create_operation_input(setup: Any, strategy_aliases: Sequence[str], compat: set) -> Optional[Any]:
+    # Prefer strategies known to be compatible with this Setup
+    ordered = list(strategy_aliases)
+    if compat:
+        in_compat = [s for s in ordered if s in compat]
+        rest = [s for s in ordered if s not in compat]
+        ordered = in_compat + rest
+
+    for strat in ordered:
         try:
             op_input = setup.operations.createInput(strat)
             if op_input is not None:
@@ -108,9 +122,23 @@ def _resolve_fusion_tool(op: PlannedOperation) -> Optional[Any]:
         return op.tool.fusion_tool
     if op.tool.raw_json and HAS_FUSION:
         try:
-            return adsk.cam.Tool.createFromJson(op.tool.raw_json)
+            td = json.loads(op.tool.raw_json)
+            if "unit" not in td:
+                td["unit"] = "millimeters"
+            t = adsk.cam.Tool.createFromJson(json.dumps(td))
+            if t is not None:
+                return t
         except Exception:
-            return None
+            pass
+        try:
+            td = json.loads(op.tool.raw_json)
+            if "unit" not in td:
+                td["unit"] = "millimeters"
+            tlib = adsk.cam.ToolLibrary.createFromJson(json.dumps({"data": [td], "version": 15}))
+            if tlib is not None and tlib.count > 0:
+                return tlib.item(0)
+        except Exception:
+            pass
     return None
 
 
@@ -126,7 +154,16 @@ def _apply_common_feeds_and_speeds(op_input: Any, op: PlannedOperation) -> None:
     _set_choice(op_input, ["tool_coolant"], [p.coolant, "flood"])
 
 
-def _apply_strategy_parameters(op_input: Any, op: PlannedOperation, plan: MachiningPlan) -> None:
+def _apply_stock_to_leave(op_input: Any, radial_mm: float, axial_mm: float) -> None:
+    enable = (radial_mm > 0.001) or (axial_mm > 0.001)
+    _set_bool(op_input, ["useStockToLeave", "stockToLeave"], enable)
+    if enable:
+        _set_expr(op_input, ["radialStockToLeave", "stockToLeave"], f"{radial_mm:.3f} mm")
+        _set_expr(op_input, ["verticalStockToLeave", "axialStockToLeave"], f"{axial_mm:.3f} mm")
+
+
+def _apply_strategy_parameters(op_input: Any, op: PlannedOperation, plan: MachiningPlan) -> bool:
+    """Apply strategy-specific parameters. Returns False if required geometry is missing."""
     p = op.params
 
     if op.role == "facing":
@@ -141,9 +178,7 @@ def _apply_strategy_parameters(op_input: Any, op: PlannedOperation, plan: Machin
         _set_expr(op_input, ["maximumRoughingStepdown", "maximumStepdown"], f"{p.doc_mm:.3f} mm")
         _set_expr(op_input, ["fineStepdown"], f"{max(0.25, p.doc_mm * 0.25):.3f} mm")
         _set_expr(op_input, ["rampAngle", "helicalRampAngle"], f"{min(max(p.max_ramp_angle_deg, 1.0), 4.0):.2f} deg")
-        _set_bool(op_input, ["stockToLeave"], True)
-        _set_expr(op_input, ["stockToLeave", "radialStockToLeave"], f"{op.radial_stock_to_leave_mm:.3f} mm")
-        _set_expr(op_input, ["verticalStockToLeave", "axialStockToLeave"], f"{op.axial_stock_to_leave_mm:.3f} mm")
+        _apply_stock_to_leave(op_input, op.radial_stock_to_leave_mm, op.axial_stock_to_leave_mm)
         if op.rest_machining:
             _set_bool(op_input, ["useRestMachining", "restMachining"], True)
             _set_choice(
@@ -156,33 +191,27 @@ def _apply_strategy_parameters(op_input: Any, op: PlannedOperation, plan: Machin
 
     elif op.role == "flat_finishing":
         _set_expr(op_input, ["stepover", "maximumStepover"], f"{p.woc_mm:.3f} mm")
-        has_rad = op.radial_stock_to_leave_mm > 0.001
-        _set_bool(op_input, ["stockToLeave"], has_rad)
-        if has_rad:
-            _set_expr(op_input, ["radialStockToLeave"], f"{op.radial_stock_to_leave_mm:.3f} mm")
-            _set_expr(op_input, ["verticalStockToLeave", "axialStockToLeave"], "0 mm")
+        _apply_stock_to_leave(op_input, op.radial_stock_to_leave_mm, 0.0)
 
     elif op.role == "wall_finishing":
         _set_expr(op_input, ["maximumStepdown", "stepdown"], f"{p.doc_mm:.3f} mm")
-        _set_bool(op_input, ["stockToLeave"], False)
-        _set_bool(op_input, ["doFlatAreaDetection"], False)
+        _apply_stock_to_leave(op_input, 0.0, 0.0)
 
     elif op.role == "surface_finishing":
-        _set_expr(op_input, ["stepover", "maximumStepover"], f"{max(0.1, p.woc_mm):.3f} mm")
-        _set_bool(op_input, ["stockToLeave"], False)
-        if plan.features.surface_3d_faces:
-            _set_bool(op_input, ["useTouchSurfaces", "useAvoidTouchSurfaces"], True)
-            _set_cad_objects(op_input, ["touchSurfaces", "avoidTouchSurfaces"], plan.features.surface_3d_faces)
+        _set_expr(op_input, ["stepover", "maximumStepover"], f"{max(0.15, p.woc_mm):.3f} mm")
+        _apply_stock_to_leave(op_input, 0.0, 0.0)
 
     elif op.role in ("drilling", "spot_drilling"):
         hg = op.target_hole_group
-        if hg and hg.face_refs:
-            _set_choice(op_input, ["holeMode"], ["faces", "selectedFaces"])
-            _set_cad_objects(op_input, ["holeFaces", "drillFaces"], hg.face_refs)
+        if not hg or not hg.face_refs:
+            return False
+        _set_choice(op_input, ["holeMode"], ["faces", "selectedFaces"])
+        if not _set_cad_objects(op_input, ["holeFaces", "drillFaces"], hg.face_refs):
+            return False
 
         if op.role == "spot_drilling":
             _set_choice(op_input, ["cycle_type", "cycleType"], ["drilling", "rapid-out"])
-            spot_depth = min(1.5, (hg.diameter_mm * 0.25) if hg else 1.0)
+            spot_depth = min(1.5, hg.diameter_mm * 0.25)
             _set_choice(op_input, ["bottomHeight_mode"], ["from hole top", "hole top", "top height"])
             _set_expr(op_input, ["bottomHeight_offset"], f"-{spot_depth:.2f} mm")
         else:
@@ -195,34 +224,65 @@ def _apply_strategy_parameters(op_input: Any, op: PlannedOperation, plan: Machin
             if p.cycle_type in ("G73", "G83"):
                 _set_expr(op_input, ["peckingDepth", "peckDepth"], f"{max(0.5, p.peck_depth_mm):.2f} mm")
                 _set_expr(op_input, ["minimumPeckingDepth", "minPeckingDepth"], f"{max(0.3, p.peck_min_mm):.2f} mm")
-            if hg and hg.is_through:
+            if hg.is_through:
                 _set_bool(op_input, ["drillTipThroughBottom"], True)
                 _set_expr(op_input, ["breakThroughDepth"], "1.0 mm")
 
     elif op.role == "helical_boring":
         hg = op.target_hole_group
-        if hg and hg.face_refs:
-            _set_cad_objects(op_input, ["circularFaces", "holeFaces"], hg.face_refs)
+        if not hg or not hg.face_refs:
+            return False
+        if not _set_cad_objects(op_input, ["circularFaces", "holeFaces"], hg.face_refs):
+            return False
         _set_expr(op_input, ["pitch", "rampPitch"], f"{max(0.15, p.doc_mm):.3f} mm")
         _set_expr(op_input, ["rampAngle"], f"{min(max(p.max_ramp_angle_deg, 1.0), 3.0):.2f} deg")
-        _set_bool(op_input, ["stockToLeave"], False)
+        _apply_stock_to_leave(op_input, 0.0, 0.0)
 
     elif op.role == "chamfering":
         _set_expr(op_input, ["chamferWidth"], f"{op.chamfer_width_mm:.3f} mm")
         _set_expr(op_input, ["chamferTipOffset"], "0.5 mm")
-        # Attempt to attach detected chamfer edges as contour selections
-        if plan.features.chamfer_edges:
+        edges = list(plan.features.chamfer_edges)
+        if not edges and plan.features.top_planar_faces:
             try:
-                p_cont = op_input.parameters.itemByName("contours")
-                if p_cont is not None:
-                    c_val = adsk.cam.CadContours2dParameterValue.cast(p_cont.value)
-                    if c_val is not None:
-                        sels = c_val.getCurveSelections()
-                        chain = sels.createNewChainSelection()
-                        chain.inputGeometry = list(plan.features.chamfer_edges[:40])
-                        c_val.applyCurveSelections(sels)
+                for face in plan.features.top_planar_faces:
+                    for e in face.edges:
+                        edges.append(e)
             except Exception:
                 pass
+        if not edges:
+            return False
+        applied = False
+        try:
+            p_cont = op_input.parameters.itemByName("contours")
+            if p_cont is not None:
+                c_val = adsk.cam.CadContours2dParameterValue.cast(p_cont.value)
+                if c_val is not None:
+                    sels = c_val.getCurveSelections()
+                    chain = sels.createNewChainSelection()
+                    chain.inputGeometry = edges[:40]
+                    c_val.applyCurveSelections(sels)
+                    applied = True
+        except Exception:
+            applied = False
+        if not applied:
+            return False
+
+    return True
+
+
+def _wait_for_future(future: Any, timeout_sec: float = 45.0) -> bool:
+    if future is None:
+        return False
+    deadline = time.time() + timeout_sec
+    while not future.isGenerationCompleted:
+        if time.time() > deadline:
+            return False
+        try:
+            adsk.doEvents()
+        except Exception:
+            pass
+        time.sleep(0.08)
+    return True
 
 
 def generate_fusion_operations(
@@ -230,29 +290,17 @@ def generate_fusion_operations(
     setup: Any,
     plan: MachiningPlan,
     selected_op_ids: Optional[Sequence[str]] = None,
-    create_in_folder: bool = True,
+    create_in_folder: bool = False,
     auto_generate_toolpaths: bool = True,
 ) -> Dict[str, Any]:
-    """Instantiate enabled PlannedOperations inside the target Fusion CAM Setup."""
+    """Instantiate enabled PlannedOperations inside the target Fusion CAM Setup and generate them."""
     if not HAS_FUSION:
         raise RuntimeError("generate_fusion_operations requires Autodesk Fusion.")
 
     allowed_ids = set(selected_op_ids) if selected_op_ids is not None else None
-    target_container = setup.operations
-    folder_name = ""
+    compat = _compatible_strategy_names(setup)
 
-    if create_in_folder:
-        try:
-            folder_input = setup.folders.createInput()
-            folder_name = f"Auto Toolpath ({plan.material})"
-            folder_input.displayName = folder_name
-            folder = setup.folders.add(folder_input)
-            if folder is not None and hasattr(folder, "operations"):
-                target_container = folder.operations
-        except Exception:
-            folder_name = ""
-            target_container = setup.operations
-
+    created_pairs: List[tuple] = []
     created_ops = adsk.core.ObjectCollection.create()
     results: List[Dict[str, Any]] = []
     errors: List[str] = []
@@ -263,57 +311,127 @@ def generate_fusion_operations(
         if allowed_ids is not None and op.op_id not in allowed_ids:
             continue
 
-        op_input = _create_operation_input(setup, op.strategy_aliases)
+        op_input = _create_operation_input(setup, op.strategy_aliases, compat)
         if op_input is None:
-            msg = f"{op.name}: strategy '{op.strategy}' not supported in this Fusion setup."
+            msg = f"{op.name}: strategy '{op.strategy}' not supported in this Setup."
             errors.append(msg)
             results.append({"op_id": op.op_id, "name": op.name, "status": "failed", "detail": msg})
             continue
 
         op_input.displayName = op.name
+        try:
+            op_input.generationMode = adsk.cam.AutomaticGenerationModes.SkipGeneration
+        except Exception:
+            pass
+
         ftool = _resolve_fusion_tool(op)
         if ftool is not None:
             try:
                 op_input.tool = ftool
             except Exception as exc:
-                errors.append(f"{op.name}: tool assignment warning ({exc})")
+                errors.append(f"{op.name}: tool assign warning ({exc})")
+        else:
+            msg = f"{op.name}: could not build Fusion Tool object for '{op.tool.description}'."
+            errors.append(msg)
+            results.append({"op_id": op.op_id, "name": op.name, "status": "failed", "detail": msg})
+            continue
 
         _apply_common_feeds_and_speeds(op_input, op)
-        _apply_strategy_parameters(op_input, op, plan)
+        geom_ok = _apply_strategy_parameters(op_input, op, plan)
+        if not geom_ok:
+            msg = f"{op.name}: skipped (no valid target geometry edges/faces to bind)."
+            errors.append(msg)
+            results.append({"op_id": op.op_id, "name": op.name, "status": "skipped", "detail": msg})
+            continue
 
         try:
-            created = target_container.add(op_input)
+            created = setup.operations.add(op_input)
             if created is not None:
                 created_ops.add(created)
-                results.append(
-                    {
-                        "op_id": op.op_id,
-                        "name": op.name,
-                        "status": "created",
-                        "detail": f"T{op.tool.number} | {op.params.rpm:.0f} RPM | {op.params.feed_cutting_mmpm:.0f} mm/min",
-                    }
-                )
+                created_pairs.append((op, created))
             else:
                 msg = f"{op.name}: setup.operations.add returned None."
                 errors.append(msg)
                 results.append({"op_id": op.op_id, "name": op.name, "status": "failed", "detail": msg})
         except Exception as exc:
-            msg = f"{op.name}: failed to add operation ({exc})"
+            msg = f"{op.name}: add failed ({exc})"
             errors.append(msg)
             results.append({"op_id": op.op_id, "name": op.name, "status": "failed", "detail": msg})
 
-    generation_started = False
+    generation_completed = False
+    generated_count = 0
+
     if auto_generate_toolpaths and created_ops.count > 0:
+        future = None
         try:
-            cam.generateToolpath(created_ops)
-            generation_started = True
-        except Exception as exc:
-            errors.append(f"Toolpath generation trigger error: {exc}")
+            future = cam.generateToolpath(created_ops)
+        except Exception:
+            try:
+                future = cam.generateToolpath(setup)
+            except Exception as exc:
+                errors.append(f"generateToolpath failed: {exc}")
+
+        if future is not None:
+            generation_completed = _wait_for_future(future, timeout_sec=45.0)
+
+        # Inspect every generated operation for validity, warnings, or Fusion kernel errors
+        for op, f_op in created_pairs:
+            is_valid = bool(getattr(f_op, "isToolpathValid", False))
+            has_err = bool(getattr(f_op, "hasError", False))
+            err_msg = str(getattr(f_op, "error", "") or "").strip()
+            has_warn = bool(getattr(f_op, "hasWarning", False))
+            warn_msg = str(getattr(f_op, "warning", "") or "").strip()
+
+            # Retry once individually if still ungenerated without error
+            if not is_valid and not has_err:
+                try:
+                    f2 = cam.generateToolpath(f_op)
+                    _wait_for_future(f2, timeout_sec=15.0)
+                    is_valid = bool(getattr(f_op, "isToolpathValid", False))
+                    has_err = bool(getattr(f_op, "hasError", False))
+                    err_msg = str(getattr(f_op, "error", "") or "").strip()
+                    has_warn = bool(getattr(f_op, "hasWarning", False))
+                    warn_msg = str(getattr(f_op, "warning", "") or "").strip()
+                except Exception:
+                    pass
+
+            if is_valid and not has_err:
+                generated_count += 1
+                results.append(
+                    {
+                        "op_id": op.op_id,
+                        "name": op.name,
+                        "status": "warning" if has_warn else "generated",
+                        "detail": warn_msg if has_warn else f"Generated ({op.params.rpm:.0f} RPM, {op.params.feed_cutting_mmpm:.0f} mm/min)",
+                    }
+                )
+            else:
+                detail = err_msg or warn_msg or "Toolpath could not be generated (check Setup stock/model & tool reach)."
+                errors.append(f"{op.name}: {detail}")
+                results.append(
+                    {
+                        "op_id": op.op_id,
+                        "name": op.name,
+                        "status": "error",
+                        "detail": detail,
+                    }
+                )
+    else:
+        for op, _ in created_pairs:
+            results.append(
+                {
+                    "op_id": op.op_id,
+                    "name": op.name,
+                    "status": "created",
+                    "detail": f"Created (not auto-generated)",
+                }
+            )
 
     return {
         "created_count": created_ops.count,
-        "folder_name": folder_name,
-        "generation_started": generation_started,
+        "generated_count": generated_count,
+        "generation_started": auto_generate_toolpaths and created_ops.count > 0,
+        "generation_completed": generation_completed,
         "results": results,
         "errors": errors,
     }

@@ -214,7 +214,7 @@ def build_machining_plan(
                     op_id=next_id("wall_finish"),
                     name=f"Wall & Contour Finish (Ø{wall_tool.diameter_mm:.1f}mm)",
                     strategy="contour",
-                    strategy_aliases=["contour", "contour3d", "contour2d"],
+                    strategy_aliases=["contour", "contour3d", "parallel"],
                     role="wall_finishing",
                     tool=wall_tool,
                     params=params,

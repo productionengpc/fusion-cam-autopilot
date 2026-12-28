@@ -300,5 +300,12 @@ class _CustomActionHandler(adsk.core.CustomEventHandler):
             raw_data = envelope.get("data", "{}")
             payload = json.loads(raw_data) if isinstance(raw_data, str) and raw_data else (raw_data or {})
             self.controller.handle_action(action, payload)
-        except Exception:
-            pass
+        except Exception as exc:
+            tb = traceback.format_exc()
+            try:
+                log_path = os.path.join(self.controller.addin_dir, "autotoolpath_error.log")
+                with open(log_path, "a", encoding="utf-8") as f:
+                    f.write(tb + "\n")
+            except Exception:
+                pass
+            self.controller.send_to_html("error", {"message": f"Action error: {exc}"})

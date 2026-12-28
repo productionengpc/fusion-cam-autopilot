@@ -837,15 +837,41 @@
           renderPlan(data);
         } else if (action === 'generate_result') {
           document.getElementById('btnGenerate').disabled = false;
+          const results = data.results || [];
+          results.forEach(r => {
+            const card = document.getElementById('card_' + r.op_id);
+            if (!card) return;
+            const old = card.querySelector('.gen-note');
+            if (old) old.remove();
+            const note = document.createElement('div');
+            note.className = 'gen-note warn-note';
+            if (r.status === 'generated') {
+              note.style.background = 'rgba(34,197,94,0.10)';
+              note.style.borderLeftColor = '#22c55e';
+              note.style.color = '#bbf7d0';
+              note.textContent = '✓ ' + r.detail;
+            } else if (r.status === 'error' || r.status === 'failed') {
+              note.style.background = 'rgba(239,68,68,0.10)';
+              note.style.borderLeftColor = '#ef4444';
+              note.style.color = '#fecaca';
+              note.textContent = '✕ ' + r.detail;
+            } else {
+              note.textContent = '⚠ ' + r.detail;
+            }
+            card.appendChild(note);
+          });
+
+          const gen = data.generated_count || 0;
+          const created = data.created_count || 0;
           const errCount = (data.errors || []).length;
-          if (errCount > 0) {
-            showStatus(
-              `Created ${data.created_count} op(s) with ${errCount} note(s): ${data.errors.join(' | ')}`,
-              data.created_count > 0 ? 'info' : 'err'
-            );
+          if (gen > 0 && errCount === 0) {
+            showStatus(`Generated ${gen} of ${created} toolpath(s) cleanly in Fusion.`, 'ok');
+          } else if (gen > 0) {
+            showStatus(`Generated ${gen} of ${created} toolpath(s) (${errCount} note/error — see operation cards below).`, 'info');
+          } else if (created > 0 && !data.generation_started) {
+            showStatus(`Created ${created} operation(s) (auto-generate unchecked).`, 'ok');
           } else {
-            const genText = data.generation_started ? ' Generating toolpaths...' : '';
-            showStatus(`Created ${data.created_count} CAM operation(s).${genText}`, 'ok');
+            showStatus(`Created ${created}, generated ${gen}: ${(data.errors || ['Unknown generation error']).join(' | ')}`, 'err');
           }
         } else if (action === 'error') {
           document.getElementById('btnAnalyze').disabled = false;
