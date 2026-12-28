@@ -121,12 +121,11 @@ def get_tool9_reference_values(
     tool: ToolSpec,
     aggressiveness_pct: float = 55.0,
 ) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], str]:
-    """Return (vc_m_min, fz_mm, woc_pct, doc_ratio, ref_tag) anchored to Tool #9 (9.48mm Carbide).
+    """Return (vc_m_min, fz_mm, woc_pct, doc_ratio, ref_tag) matching app.js MATERIAL_OPERATIONS.
 
-    - Exact 1:1 values on Ø9.48mm Carbide at default aggressiveness (55%).
-    - Scales chipload proportionally by tool diameter (clamped 0.40x–1.35x) for other diameters.
-    - Applies conservative substrate derating if an HSS or Cobalt cutter is used.
-    - Aggressiveness slider subtly trims/boosts fz around 55% baseline (±25%).
+    - Exact 1:1 Vc (m/min) and fz (mm/tooth) from your Rust calculator's Tool #9 Reference table.
+    - Never inflates fz above Tool #9 for larger diameters; scales down gently only for small tools (< 6 mm).
+    - Applies conservative substrate derating if an HSS or Cobalt cutter is selected.
     """
     mat_ops = TOOL9_MATERIAL_OPS.get(material) or TOOL9_MATERIAL_OPS["alu"]
     op_key = ROLE_TO_TOOL9_OP.get(role, "cutting")
@@ -138,7 +137,7 @@ def get_tool9_reference_values(
     doc_ratio = float(preset["doc_ratio"])
     ref_tag = str(preset["ref_tag"])
 
-    # If using a non-face-mill endmill for facing, cap Vc to Tool #9 cutting speed
+    # If using an endmill (not face mill) for facing, use Tool #9 cutting speed
     if role == "facing" and tool.tool_type != "face_mill":
         cut_preset = mat_ops.get("cutting", preset)
         vc = float(cut_preset["vc_m_min"])
@@ -153,14 +152,15 @@ def get_tool9_reference_values(
         vc *= 0.52
         fz *= 0.70
 
-    # Diameter-proportional chipload scaling relative to Tool #9 (9.48 mm)
-    if abs(tool.diameter_mm - TOOL9_REF_DIAMETER_MM) > 0.15 and role != "facing":
-        dia_scale = max(0.40, min(1.35, tool.diameter_mm / TOOL9_REF_DIAMETER_MM))
+    # Only scale fz DOWN for small fragile cutters (< 6 mm); never inflate above Tool #9
+    if tool.diameter_mm < 6.0 and role != "facing":
+        dia_scale = max(0.40, tool.diameter_mm / TOOL9_REF_DIAMETER_MM)
         fz *= dia_scale
 
-    # Mild aggressiveness modulation centered at 55% (so 55% = exact Tool #9 Ref!)
-    agg_scale = max(0.70, min(1.25, 1.0 + ((aggressiveness_pct - 55.0) / 140.0)))
-    fz *= agg_scale
+    # Mild aggressiveness modulation centered at 55% (55% = exact 1.00x Tool #9 Ref!)
+    if abs(aggressiveness_pct - 55.0) > 1.0:
+        agg_scale = max(0.70, min(1.20, 1.0 + ((aggressiveness_pct - 55.0) / 160.0)))
+        fz *= agg_scale
 
     return vc, fz, woc_pct, doc_ratio, ref_tag
 

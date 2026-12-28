@@ -30,6 +30,13 @@ _controller = None
 _created_panel_ids = []
 
 
+def _purge_submodules() -> None:
+    """Clear our add-in submodules from sys.modules so Stop -> Run reloads fresh code in Fusion."""
+    for mod_name in list(sys.modules.keys()):
+        if mod_name == "atp_core" or mod_name.startswith("atp_core.") or mod_name == "atp_ui" or mod_name.startswith("atp_ui."):
+            sys.modules.pop(mod_name, None)
+
+
 def _log_error(msg: str) -> None:
     try:
         log_path = os.path.join(ADDIN_DIR, "autotoolpath_error.log")
@@ -78,6 +85,8 @@ def run(context):
     try:
         app = adsk.core.Application.get()
         ui = app.userInterface
+
+        _purge_submodules()
 
         # Verify internal modules import cleanly under our collision-free namespace
         from atp_ui.palette_controller import AutoToolpathController  # noqa: F401
@@ -168,6 +177,7 @@ def stop(context):
             cmd_def.deleteMe()
 
         _handlers.clear()
+        _purge_submodules()
     except Exception:
         err = traceback.format_exc()
         _log_error(err)

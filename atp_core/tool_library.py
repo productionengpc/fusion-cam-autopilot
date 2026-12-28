@@ -28,9 +28,12 @@ except ImportError:
     HAS_FUSION = False
 
 
-def normalize_tool_type(raw_type: str) -> str:
+def normalize_tool_type(raw_type: str, description: str = "") -> str:
+    desc = (description or "").lower()
+    if any(bad in desc for bad in ("broken", "damaged", "scrap", "do not use")):
+        return "other"
     t = (raw_type or "").strip().lower()
-    if "probe" in t or "turning" in t or "holder" in t or "laser" in t or "plasma" in t or "waterjet" in t:
+    if any(k in t for k in ("probe", "turning", "holder", "boring", "laser", "plasma", "waterjet")):
         return "other"
     if "face" in t and "mill" in t:
         return "face_mill"
@@ -116,7 +119,8 @@ def parse_fusion_tool_dict(
     post = data.get("post-process") or {}
 
     raw_type = str(data.get("type", ""))
-    tool_type = normalize_tool_type(raw_type)
+    raw_desc = str(data.get("description") or data.get("name") or "").strip()
+    tool_type = normalize_tool_type(raw_type, raw_desc)
 
     diameter_mm = _to_mm(geom.get("DC", data.get("diameter")), unit, 0.0)
     if diameter_mm <= 0.0:
@@ -295,7 +299,7 @@ def _discover_hub_cache_libraries() -> List[Dict[str, str]]:
             valid_count = sum(
                 1
                 for td in raw_tools
-                if normalize_tool_type(str(td.get("type", ""))) != "other"
+                if normalize_tool_type(str(td.get("type", "")), str(td.get("description", ""))) != "other"
             )
             encoded_path = urllib.parse.quote(json_path, safe="")
             encoded_folder = urllib.parse.quote(folder_name, safe="")
