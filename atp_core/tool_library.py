@@ -1,9 +1,13 @@
-"""Fusion 360 Tool Library discovery, loading, and JSON normalization."""
+"""Fusion 360 Tool Library discovery, loading, and JSON normalization.
+
+Supports Active Document, Fusion Hub (Team Hub), Cloud, Local, and Fusion Sample libraries.
+"""
 
 from __future__ import annotations
 
 import json
 import re
+import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
 from .models import IN_TO_MM, ToolSpec
@@ -118,7 +122,6 @@ def parse_fusion_tool_dict(
     overall_length_mm = _to_mm(geom.get("OAL"), unit, max(body_length_mm * 1.5, diameter_mm * 5.0))
     corner_radius_mm = _to_mm(geom.get("RE"), unit, 0.0)
 
-    # Upgrade flat -> bull_nose or ball_end_mill if corner radius indicates it
     if tool_type == "flat_end_mill" and corner_radius_mm > 0.01:
         if abs(corner_radius_mm - diameter_mm / 2.0) < 0.05:
             tool_type = "ball_end_mill"
@@ -133,7 +136,6 @@ def parse_fusion_tool_dict(
     except (TypeError, ValueError):
         tip_angle_deg = 118.0
 
-    # Some Fusion schemas store SIG in radians or degrees; normalize if tiny
     if 0.1 < tip_angle_deg < 3.2:
         import math
         tip_angle_deg = math.degrees(tip_angle_deg)
@@ -202,25 +204,49 @@ def parse_fusion_library_json(
 # ----------------------------------------------------------------------
 # Live Autodesk Fusion 360 Tool Library Discovery & Loading
 # ----------------------------------------------------------------------
+def _clean_url_label(tool_libs: Any, url_obj: Any, fallback_prefix: str = "") -> str:
+    """Resolve a human-readable display name for a Fusion library folder or asset URL."""
+    label = ""
+    try:
+        dn = tool_libs.displayName(url_obj)
+        if dn and dn.strip():
+            label = dn.strip()
+    except Exception:
+        pass
+    if not label:
+        leaf = getattr(url_obj, "leafName", "") or str(url_obj.toString())
+        label = urllib.parse.unquote(leaf)
+    label = re.sub(r"\.(json|tools|hsmlib)$", "", label, flags=re.IGNORECASE).strip()
+    if fallback_prefix and label and label.lower() != fallback_prefix.lower():
+        return f"{fallback_prefix} / {label}"
+    return label or fallback_prefix or "Unnamed Library"
+
+
 def _walk_library_urls(
     tool_libs: Any,
     root_url: Any,
     category: str,
     results: List[Dict[str, str]],
-    max_depth: int = 3,
+    seen_urls: set,
+    folder_prefix: str = "",
+    max_depth: int = 5,
 ) -> None:
     if not root_url or max_depth < 0:
         return
     try:
-        for asset_url in tool_libs.childAssetURLs(root_url):
-            leaf = getattr(asset_url, "leafName", "") or str(asset_url.toString())
-            display_name = leaf.replace(".json", "").replace(".tools", "")
+        assets = tool_libs.childAssetURLs(root_url) or []
+        for asset_url in assets:
+            url_str = asset_url.toString()
+            if url_str in seen_urls:
+                continue
+            seen_urls.add(url_str)
+            display_name = _clean_url_label(tool_libs, asset_url, folder_prefix)
             results.append(
                 {
-                    "id": asset_url.toString(),
-                    "name": f"[{category}] {display_name}",
+                    "id": url_str,
+                    "name": display_name,
                     "category": category,
-                    "url": asset_url.toString(),
+                    "url": url_str,
                 }
             )
     except Exception:
@@ -228,18 +254,83 @@ def _walk_library_urls(
 
     if max_depth > 0:
         try:
-            for folder_url in tool_libs.childFolderURLs(root_url):
-                _walk_library_urls(tool_libs, folder_url, category, results, max_depth - 1)
+            folders = tool_libs.childFolderURLs(root_url) or []
+            for folder_url in folders:
+                folder_name = _clean_url_label(tool_libs, folder_url, "")
+                # Skip redundant root names like "Hub" or "Local"
+                if folder_name.lower() in (category.lower(), "hub", "hub libraries", "cloud", "local", "assets", "camtools"):
+                    next_prefix = folder_prefix
+                else:
+                    next_prefix = f"{folder_prefix} / {folder_name}" if folder_prefix else folder_name
+                _walk_library_urls(
+                    tool_libs,
+                    folder_url,
+                    category,
+                    results,
+                    seen_urls,
+                    folder_prefix=next_prefix,
+                    max_depth=max_depth - 1,
+                )
         except Exception:
             pass
 
 
 def list_fusion_tool_libraries(cam: Any = None) -> List[Dict[str, str]]:
-    """Enumerate Active Document, Local, Cloud, and Sample Fusion tool libraries."""
+    """Enumerate Hub, Active Document, Cloud, Local, and Sample Fusion tool libraries."""
     libraries: List[Dict[str, str]] = []
+    seen_urls: set = set()
     if not HAS_FUSION:
         return libraries
 
+    cam_mgr = None
+    tool_libs = None
+    try:
+        cam_mgr = adsk.cam.CAMManager.get()
+        tool_libs = cam_mgr.libraryManager.toolLibraries
+    except Exception:
+        tool_libs = None
+
+    # 1. Fusion Team Hub Libraries (HubLibraryLocation) — shown first!
+    hub_entries: List[Dict[str, str]] = []
+    if tool_libs is not None:
+        hub_loc = getattr(adsk.cam.LibraryLocations, "HubLibraryLocation", None)
+        if hub_loc is not None:
+            try:
+                hub_url = tool_libs.urlByLocation(hub_loc)
+                _walk_library_urls(tool_libs, hub_url, "Hub", hub_entries, seen_urls, max_depth=5)
+            except Exception:
+                pass
+
+        # If multiple Hub libraries exist (or even via ToolQuery), offer combined "All Hub Tools"
+        if len(hub_entries) > 1:
+            libraries.append(
+                {
+                    "id": "hub://all",
+                    "name": f"All Hub Libraries ({len(hub_entries)} combined)",
+                    "category": "Hub",
+                    "url": "hub://all",
+                }
+            )
+        libraries.extend(hub_entries)
+
+        # Fallback: if Hub folder walk returned empty, probe Hub via ToolQuery
+        if not hub_entries and hub_loc is not None:
+            try:
+                q = tool_libs.createQuery(hub_loc)
+                q_res = q.execute()
+                if q_res and len(q_res) > 0:
+                    libraries.append(
+                        {
+                            "id": "hub://all",
+                            "name": f"All Hub Tools ({len(q_res)} tools)",
+                            "category": "Hub",
+                            "url": "hub://all",
+                        }
+                    )
+            except Exception:
+                pass
+
+    # 2. Active Document Library
     if cam is not None:
         doc_count = 0
         try:
@@ -250,43 +341,120 @@ def list_fusion_tool_libraries(cam: Any = None) -> List[Dict[str, str]]:
         libraries.append(
             {
                 "id": "document://active",
-                "name": f"[Document] Active Document Library ({doc_count} tools)",
+                "name": f"Active Document ({doc_count} tools)",
                 "category": "Document",
                 "url": "document://active",
             }
         )
 
-    try:
-        cam_mgr = adsk.cam.CAMManager.get()
-        tool_libs = cam_mgr.libraryManager.toolLibraries
-    except Exception:
-        return libraries
-
-    location_specs: List[Tuple[str, Any]] = [
-        ("Local", getattr(adsk.cam.LibraryLocations, "LocalLibraryLocation", None)),
-        ("Cloud", getattr(adsk.cam.LibraryLocations, "CloudLibraryLocation", None)),
-        ("Samples", getattr(adsk.cam.LibraryLocations, "Fusion360LibraryLocation", None)),
-    ]
-
-    for label, loc_enum in location_specs:
-        if loc_enum is None:
-            continue
-        try:
-            root_url = tool_libs.urlByLocation(loc_enum)
-            _walk_library_urls(tool_libs, root_url, label, libraries, max_depth=3)
-        except Exception:
-            continue
+    # 3. Cloud, Local, External, and Fusion Samples
+    if tool_libs is not None:
+        location_specs: List[Tuple[str, Any]] = [
+            ("Cloud", getattr(adsk.cam.LibraryLocations, "CloudLibraryLocation", None)),
+            ("Local", getattr(adsk.cam.LibraryLocations, "LocalLibraryLocation", None)),
+            ("Samples", getattr(adsk.cam.LibraryLocations, "Fusion360LibraryLocation", None)),
+        ]
+        for label, loc_enum in location_specs:
+            if loc_enum is None:
+                continue
+            try:
+                root_url = tool_libs.urlByLocation(loc_enum)
+                _walk_library_urls(tool_libs, root_url, label, libraries, seen_urls, max_depth=4)
+            except Exception:
+                continue
 
     return libraries
+
+
+def _extract_tools_from_tool_library(
+    tool_lib: Any,
+    lib_name: str,
+    library_url: str,
+    seen_ids: set,
+) -> List[ToolSpec]:
+    tools: List[ToolSpec] = []
+    if not tool_lib:
+        return tools
+    for idx in range(tool_lib.count):
+        try:
+            ftool = tool_lib.item(idx)
+            raw_json = ftool.toJson()
+            data = json.loads(raw_json)
+            spec = parse_fusion_tool_dict(
+                data,
+                library_name=lib_name,
+                library_url=library_url,
+                fusion_tool=ftool,
+                raw_json=raw_json,
+            )
+            if spec is not None and spec.tool_id not in seen_ids:
+                seen_ids.add(spec.tool_id)
+                tools.append(spec)
+        except Exception:
+            continue
+    return tools
 
 
 def load_tools_from_fusion_library(
     library_url: str,
     cam: Any = None,
 ) -> Tuple[List[ToolSpec], str]:
-    """Load and parse all tools from the selected Fusion tool library URL."""
+    """Load and parse all tools from the selected Fusion tool library URL (including Hub)."""
     if not HAS_FUSION:
         return [], "Fusion CAM API is not available outside Autodesk Fusion."
+
+    seen_ids: set = set()
+
+    # Special combined Hub mode: load all tools across HubLibraryLocation
+    if library_url == "hub://all":
+        try:
+            cam_mgr = adsk.cam.CAMManager.get()
+            tool_libs = cam_mgr.libraryManager.toolLibraries
+            hub_loc = getattr(adsk.cam.LibraryLocations, "HubLibraryLocation", None)
+            if hub_loc is None:
+                return [], "Hub libraries are not supported in this Fusion build."
+
+            tools: List[ToolSpec] = []
+            # Try ToolQuery first (fast and covers all Hub libraries)
+            try:
+                q = tool_libs.createQuery(hub_loc)
+                results = q.execute() or []
+                for qr in results:
+                    try:
+                        ftool = qr.tool
+                        raw_json = ftool.toJson()
+                        data = json.loads(raw_json)
+                        spec = parse_fusion_tool_dict(
+                            data,
+                            library_name="Hub",
+                            library_url=library_url,
+                            fusion_tool=ftool,
+                            raw_json=raw_json,
+                        )
+                        if spec is not None and spec.tool_id not in seen_ids:
+                            seen_ids.add(spec.tool_id)
+                            tools.append(spec)
+                    except Exception:
+                        continue
+            except Exception:
+                pass
+
+            # Fallback to walking Hub URLs if ToolQuery returned nothing
+            if not tools:
+                hub_entries: List[Dict[str, str]] = []
+                hub_url = tool_libs.urlByLocation(hub_loc)
+                _walk_library_urls(tool_libs, hub_url, "Hub", hub_entries, set(), max_depth=5)
+                for entry in hub_entries:
+                    try:
+                        u = adsk.core.URL.create(entry["url"])
+                        tlib = tool_libs.toolLibraryAtURL(u)
+                        tools.extend(_extract_tools_from_tool_library(tlib, entry["name"], entry["url"], seen_ids))
+                    except Exception:
+                        continue
+
+            return tools, f"Loaded {len(tools)} tools from Hub Libraries."
+        except Exception as exc:
+            return [], f"Failed to load Hub libraries: {exc}"
 
     tool_lib = None
     lib_name = library_url
@@ -302,29 +470,12 @@ def load_tools_from_fusion_library(
             tool_libs = cam_mgr.libraryManager.toolLibraries
             url_obj = adsk.core.URL.create(library_url)
             tool_lib = tool_libs.toolLibraryAtURL(url_obj)
-            lib_name = getattr(url_obj, "leafName", library_url)
+            lib_name = _clean_url_label(tool_libs, url_obj)
     except Exception as exc:
         return [], f"Failed to open tool library '{library_url}': {exc}"
 
     if not tool_lib:
-        return [], f"Tool library '{library_url}' returned empty."
+        return [], f"Tool library '{lib_name}' returned empty."
 
-    tools: List[ToolSpec] = []
-    for idx in range(tool_lib.count):
-        try:
-            ftool = tool_lib.item(idx)
-            raw_json = ftool.toJson()
-            data = json.loads(raw_json)
-            spec = parse_fusion_tool_dict(
-                data,
-                library_name=lib_name,
-                library_url=library_url,
-                fusion_tool=ftool,
-                raw_json=raw_json,
-            )
-            if spec is not None:
-                tools.append(spec)
-        except Exception:
-            continue
-
+    tools = _extract_tools_from_tool_library(tool_lib, lib_name, library_url, seen_ids)
     return tools, f"Loaded {len(tools)} tools from {lib_name}."
