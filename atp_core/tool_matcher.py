@@ -1,4 +1,4 @@
-"""CloudNC-style intelligent tool matcher across available Fusion Tool Library tools."""
+"""Automated tool matcher across available Fusion Tool Library tools."""
 
 from __future__ import annotations
 

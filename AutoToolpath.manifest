@@ -4,7 +4,7 @@
   "id": "a7f3c8e2-4b19-4d6e-9c2a-8e51f0b3d412",
   "author": "Ajay Oli",
   "description": {
-    "": "CloudNC-style automated 3-axis CAM toolpath planner using Fusion tool libraries and the local Rust CNC Parameters Calculator for automatic feeds and speeds."
+    "": "Automated 3-axis CAM toolpath planner using Fusion tool libraries and the local Rust CNC Parameters Calculator for automatic feeds and speeds."
   },
   "version": "1.0.0",
   "runOnStartup": false,

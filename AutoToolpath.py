@@ -1,7 +1,7 @@
 """AutoToolpath — Fusion 360 Add-In Entry Point.
 
 Adds an 'Auto Toolpath' button to the Fusion Manufacture workspace toolbar
-that opens the CloudNC-style Auto Toolpath docked panel connected to the
+that opens the Auto Toolpath docked panel connected to the
 local Rust CNC Parameters Calculator.
 """
 
@@ -20,7 +20,7 @@ if ADDIN_DIR not in sys.path:
 CMD_ID = "AutoToolpathOpenPanelCmd"
 CMD_NAME = "Auto Toolpath"
 CMD_DESC = (
-    "CloudNC-style automated CAM toolpath planner using your Fusion tool libraries "
+    "Automated CAM toolpath planner using your Fusion tool libraries "
     "and the local Rust Milling Calculator for physics-based feeds and speeds."
 )
 PANEL_ID = "AutoToolpathCAMPanel"

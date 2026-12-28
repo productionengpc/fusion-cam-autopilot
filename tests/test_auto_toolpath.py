@@ -139,7 +139,7 @@ class TestAutoToolpath(unittest.TestCase):
         self.assertIn("stainless", keys)
         self.assertIn("titanium", keys)
 
-    def test_03_full_cloudnc_plan_aluminum_3axis_part(self) -> None:
+    def test_03_full_automated_plan_aluminum_3axis_part(self) -> None:
         tools = parse_fusion_library_json(SAMPLE_FUSION_LIBRARY_JSON, library_name="ShopLib")
         features = PartFeatures(
             setup_name="Setup1",

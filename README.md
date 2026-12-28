@@ -1,6 +1,6 @@
 # Fusion CAM Autopilot (`AutoToolpath`)
 
-A CloudNC-style automated 3-axis CAM toolpath planner for **Autodesk Fusion** that analyzes your active Setup, selects matching cutting tools from any Fusion Tool Library (Active Document, Local, Cloud, or Samples), automatically computes physics-verified feeds and speeds using [cnc-parameters-calculator](https://github.com/productionengpc/cnc-parameters-calculator) (`cnc_parameters_calculator.exe`), and generates sequenced CAM operations directly in Fusion.
+An automated 3-axis CAM toolpath planner for **Autodesk Fusion** that analyzes your active Setup, selects matching cutting tools from any Fusion Tool Library (Hub, Active Document, Cloud, Local, or Samples), automatically computes physics-verified feeds and speeds using [cnc-parameters-calculator](https://github.com/productionengpc/cnc-parameters-calculator) (`cnc_parameters_calculator.exe`), and generates sequenced CAM operations directly in Fusion.
 
 ## Features
 
@@ -15,7 +15,7 @@ A CloudNC-style automated 3-axis CAM toolpath planner for **Autodesk Fusion** th
 - **3-Axis B-Rep Geometry Analyzer** (`atp_core/geometry_analyzer.py`)
   - Reads Setup WCS orientation, stock top allowance, machining depth, horizontal pocket floors, concave internal fillet radii, vertical hole groups (native Fusion `RecognizedHoleGroup` + B-Rep fallback), sloped/3D surfaces, and chamfers.
   - Auto-detects Fusion document units (Metric mm / Imperial in).
-- **Docked CloudNC-Style UI** (`atp_ui/palette/plan_preview.html`)
+- **Docked CAM Planner UI** (`atp_ui/palette/plan_preview.html`)
   - Preview every planned operation, tool assignment, RPM, Feed, DOC/WOC, Spindle Load %, Deflection, and Rust Calculator warnings before creating operations in Fusion.
 
 ## Installation
@@ -33,7 +33,7 @@ Run the PowerShell installer from this folder:
 Then in **Autodesk Fusion**:
 1. Switch to the **Manufacture** workspace and create a **Setup** (with your stock & WCS).
 2. Press `Shift+S` → **Add-Ins** tab → select **AutoToolpath** → click **Run**.
-3. Click **Auto Toolpath** in the Manufacture toolbar (`Actions` panel) to open the docked CAM Assistant.
+3. Click **Auto Toolpath** in the Manufacture toolbar (`Milling → Auto Toolpath` panel) to open the docked planner.
 
 ## Configuration
 

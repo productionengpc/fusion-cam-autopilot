@@ -1,4 +1,4 @@
-"""Fusion 360 HTML Palette controller bridging the CloudNC-style UI and CAM engine."""
+"""Fusion 360 HTML Palette controller bridging the Auto Toolpath UI and CAM engine."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from atp_core.rust_client import DEFAULT_RUST_EXE, RustCalculatorClient
 from atp_core.tool_library import list_fusion_tool_libraries, load_tools_from_fusion_library
 
 
-PALETTE_ID = "AutoToolpathCloudNCPalette"
+PALETTE_ID = "AutoToolpathPlannerPalette"
 CUSTOM_EVENT_ID = "AutoToolpathActionEvent"
 
 
@@ -79,7 +79,7 @@ class AutoToolpathController:
 
         self.palette = palettes.add(
             PALETTE_ID,
-            "Auto Toolpath (CAM Assistant)",
+            "Auto Toolpath",
             html_url,
             True,   # isVisible
             True,   # showCloseButton

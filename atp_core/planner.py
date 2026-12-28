@@ -1,4 +1,4 @@
-"""CloudNC-style CAM Process Planner.
+"""Automated 3-Axis CAM Process Planner.
 
 Combines PartFeatures + Available ToolSpecs + Rust Milling Calculator physics
 into a sequenced, ready-to-generate MachiningPlan.
@@ -35,7 +35,7 @@ def build_machining_plan(
     options: PlanningOptions,
     rust_client: RustCalculatorClient,
 ) -> MachiningPlan:
-    """Build a sequenced 3-axis CloudNC-style machining plan backed by the Rust calculator."""
+    """Build a sequenced 3-axis machining plan backed by the Rust calculator."""
     ok, status_msg = rust_client.ensure_connected()
     if not ok:
         raise RuntimeError(f"Rust Milling Calculator unavailable: {status_msg}")
