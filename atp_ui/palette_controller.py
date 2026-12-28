@@ -202,6 +202,7 @@ class AutoToolpathController:
         )
         options = PlanningOptions(
             material=str(payload.get("material", "alu")),
+            enforce_tool9_ref=bool(payload.get("enforce_tool9_ref", defaults.get("enforce_tool9_ref", True))),
             aggressiveness_pct=float(payload.get("aggressiveness_pct", 55.0)),
             radial_stock_to_leave_mm=float(payload.get("radial_stock_to_leave_mm", 0.25)),
             axial_stock_to_leave_mm=float(payload.get("axial_stock_to_leave_mm", 0.15)),

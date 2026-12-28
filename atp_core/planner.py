@@ -73,6 +73,7 @@ def build_machining_plan(
                 aggressiveness_pct=options.aggressiveness_pct,
                 max_doc_limit_mm=max(0.25, features.stock_top_allowance_mm),
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             plan.operations.append(
                 PlannedOperation(
@@ -104,6 +105,7 @@ def build_machining_plan(
                 aggressiveness_pct=options.aggressiveness_pct,
                 max_doc_limit_mm=max(1.0, features.max_machining_depth_mm),
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             plan.operations.append(
                 PlannedOperation(
@@ -139,6 +141,7 @@ def build_machining_plan(
                 aggressiveness_pct=max(30.0, options.aggressiveness_pct - 5.0),
                 max_doc_limit_mm=max(0.5, features.max_machining_depth_mm),
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             reason = (
                 f"Rest-clears internal corners (min R{features.min_internal_corner_radius_mm:.2f} mm) left by Ø{primary_rougher.diameter_mm:.1f} mm."
@@ -176,6 +179,7 @@ def build_machining_plan(
                 aggressiveness_pct=min(options.aggressiveness_pct, 60.0),
                 max_doc_limit_mm=max(0.15, options.axial_stock_to_leave_mm * 1.5),
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             plan.operations.append(
                 PlannedOperation(
@@ -208,6 +212,7 @@ def build_machining_plan(
                 aggressiveness_pct=min(options.aggressiveness_pct, 60.0),
                 max_doc_limit_mm=min(wall_tool.flute_length_mm * 0.75, features.max_machining_depth_mm),
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             plan.operations.append(
                 PlannedOperation(
@@ -242,6 +247,7 @@ def build_machining_plan(
                 aggressiveness_pct=min(options.aggressiveness_pct, 60.0),
                 override_woc_pct=0.07,
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             plan.operations.append(
                 PlannedOperation(
@@ -342,6 +348,7 @@ def build_machining_plan(
                 machine=options.machine,
                 aggressiveness_pct=options.aggressiveness_pct,
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             plan.operations.append(
                 PlannedOperation(
@@ -371,6 +378,7 @@ def build_machining_plan(
                 aggressiveness_pct=min(options.aggressiveness_pct, 55.0),
                 max_doc_limit_mm=0.5,
                 unit_system=features.unit_system,
+                enforce_tool9_ref=options.enforce_tool9_ref,
             )
             plan.operations.append(
                 PlannedOperation(

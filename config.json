@@ -9,6 +9,7 @@
   "defaults": {
     "material": "alu",
     "machine_preset": "tormach_3hp",
+    "enforce_tool9_ref": true,
     "aggressiveness_pct": 55,
     "radial_stock_to_leave_mm": 0.25,
     "axial_stock_to_leave_mm": 0.15,

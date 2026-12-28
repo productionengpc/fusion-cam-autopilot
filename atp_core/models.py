@@ -208,6 +208,7 @@ class CuttingParams:
     peck_min_mm: float = 0.0
     tip_breakout_mm: float = 0.0
     auto_tuned: bool = False
+    ref_tag: str = ""
     warnings: List[str] = field(default_factory=list)
     calculator_source: str = "rust_api"
 
@@ -236,6 +237,7 @@ class CuttingParams:
             "peck_min_mm": round(self.peck_min_mm, 2),
             "tip_breakout_mm": round(self.tip_breakout_mm, 2),
             "auto_tuned": self.auto_tuned,
+            "ref_tag": self.ref_tag,
             "warnings": list(self.warnings),
             "calculator_source": self.calculator_source,
         }
@@ -281,6 +283,7 @@ class PlannedOperation:
 @dataclass
 class PlanningOptions:
     material: str = "alu"
+    enforce_tool9_ref: bool = True
     aggressiveness_pct: float = 55.0
     radial_stock_to_leave_mm: float = 0.25
     axial_stock_to_leave_mm: float = 0.15

@@ -25,6 +25,145 @@ DEFAULT_RUST_EXE = (
     r"D:\Ajay Oli\mILLING cALCULATOR\speeds_and_feeds_rust\cnc_parameters_calculator.exe"
 )
 
+# Shop-proven Tool #9 Reference Table (Solid Carbide 4-Flute End Mill, D = 9.48 mm)
+# Mirrored directly from speeds_and_feeds_rust/static/app.js MATERIAL_OPERATIONS
+TOOL9_REF_DIAMETER_MM = 9.48
+
+TOOL9_MATERIAL_OPS: Dict[str, Dict[str, Dict[str, Any]]] = {
+    "alu": {
+        "facing":     {"vc_m_min": 388.0,  "fz": 0.0400, "woc_pct": 0.70, "doc_ratio": 0.25, "ref_tag": "Facing Ref"},
+        "cutting":    {"vc_m_min": 89.35,  "fz": 0.0700, "woc_pct": 0.50, "doc_ratio": 0.75, "ref_tag": "Tool #9 Ref"},
+        "contouring": {"vc_m_min": 65.52,  "fz": 0.0600, "woc_pct": 0.25, "doc_ratio": 1.00, "ref_tag": "Tool #9 Ref"},
+        "slotting":   {"vc_m_min": 58.08,  "fz": 0.0385, "woc_pct": 1.00, "doc_ratio": 0.50, "ref_tag": "Tool #9 Ref"},
+        "boring":     {"vc_m_min": 119.13, "fz": 0.0250, "woc_pct": 0.10, "doc_ratio": 1.00, "ref_tag": "Tool #9 Ref"},
+    },
+    "mildSteel": {
+        "facing":     {"vc_m_min": 388.0,  "fz": 0.0267, "woc_pct": 0.70, "doc_ratio": 0.20, "ref_tag": "Facing Ref"},
+        "cutting":    {"vc_m_min": 55.00,  "fz": 0.0350, "woc_pct": 0.50, "doc_ratio": 0.75, "ref_tag": "Tool #9 Ref"},
+        "contouring": {"vc_m_min": 38.72,  "fz": 0.0692, "woc_pct": 0.25, "doc_ratio": 1.00, "ref_tag": "Tool #9 Ref"},
+        "slotting":   {"vc_m_min": 68.50,  "fz": 0.0217, "woc_pct": 1.00, "doc_ratio": 0.50, "ref_tag": "Tool #9 Ref"},
+        "boring":     {"vc_m_min": 119.13, "fz": 0.0200, "woc_pct": 0.10, "doc_ratio": 1.00, "ref_tag": "Tool #9 Ref"},
+    },
+    "toolSteel": {
+        "facing":     {"vc_m_min": 150.0,  "fz": 0.0250, "woc_pct": 0.65, "doc_ratio": 0.20, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 38.50,  "fz": 0.0250, "woc_pct": 0.50, "doc_ratio": 0.60, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 27.10,  "fz": 0.0480, "woc_pct": 0.25, "doc_ratio": 0.80, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 47.95,  "fz": 0.0160, "woc_pct": 1.00, "doc_ratio": 0.40, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 83.39,  "fz": 0.0150, "woc_pct": 0.10, "doc_ratio": 0.80, "ref_tag": "Tool #9 Scaled"},
+    },
+    "stainless": {
+        "facing":     {"vc_m_min": 110.0,  "fz": 0.0220, "woc_pct": 0.65, "doc_ratio": 0.20, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 30.25,  "fz": 0.0220, "woc_pct": 0.50, "doc_ratio": 0.50, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 21.30,  "fz": 0.0380, "woc_pct": 0.25, "doc_ratio": 0.75, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 37.68,  "fz": 0.0140, "woc_pct": 1.00, "doc_ratio": 0.35, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 65.52,  "fz": 0.0120, "woc_pct": 0.10, "doc_ratio": 0.75, "ref_tag": "Tool #9 Scaled"},
+    },
+    "brass": {
+        "facing":     {"vc_m_min": 260.0,  "fz": 0.0600, "woc_pct": 0.70, "doc_ratio": 0.30, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 111.69, "fz": 0.0750, "woc_pct": 0.50, "doc_ratio": 0.75, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 77.44,  "fz": 0.0700, "woc_pct": 0.25, "doc_ratio": 1.00, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 116.45, "fz": 0.0450, "woc_pct": 1.00, "doc_ratio": 0.50, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 166.78, "fz": 0.0350, "woc_pct": 0.10, "doc_ratio": 1.00, "ref_tag": "Tool #9 Scaled"},
+    },
+    "delrin": {
+        "facing":     {"vc_m_min": 350.0,  "fz": 0.1000, "woc_pct": 0.70, "doc_ratio": 0.50, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 196.57, "fz": 0.1200, "woc_pct": 0.50, "doc_ratio": 1.00, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 163.80, "fz": 0.1000, "woc_pct": 0.25, "doc_ratio": 1.25, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 145.20, "fz": 0.0800, "woc_pct": 1.00, "doc_ratio": 0.75, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 238.26, "fz": 0.0600, "woc_pct": 0.10, "doc_ratio": 1.25, "ref_tag": "Tool #9 Scaled"},
+    },
+    "titanium": {
+        "facing":     {"vc_m_min": 65.0,   "fz": 0.0200, "woc_pct": 0.65, "doc_ratio": 0.20, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 22.00,  "fz": 0.0180, "woc_pct": 0.50, "doc_ratio": 0.50, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 15.49,  "fz": 0.0300, "woc_pct": 0.25, "doc_ratio": 0.75, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 27.40,  "fz": 0.0120, "woc_pct": 1.00, "doc_ratio": 0.30, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 47.65,  "fz": 0.0100, "woc_pct": 0.10, "doc_ratio": 0.75, "ref_tag": "Tool #9 Scaled"},
+    },
+    "hardenedSteel": {
+        "facing":     {"vc_m_min": 50.0,   "fz": 0.0120, "woc_pct": 0.60, "doc_ratio": 0.15, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 19.25,  "fz": 0.0140, "woc_pct": 0.50, "doc_ratio": 0.35, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 13.55,  "fz": 0.0180, "woc_pct": 0.20, "doc_ratio": 0.50, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 23.98,  "fz": 0.0090, "woc_pct": 1.00, "doc_ratio": 0.25, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 41.70,  "fz": 0.0080, "woc_pct": 0.10, "doc_ratio": 0.50, "ref_tag": "Tool #9 Scaled"},
+    },
+    "wood": {
+        "facing":     {"vc_m_min": 450.0,  "fz": 0.1500, "woc_pct": 0.70, "doc_ratio": 0.50, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 280.00, "fz": 0.1800, "woc_pct": 0.50, "doc_ratio": 1.00, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 229.32, "fz": 0.1400, "woc_pct": 0.25, "doc_ratio": 1.00, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 203.28, "fz": 0.1200, "woc_pct": 1.00, "doc_ratio": 0.75, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 320.00, "fz": 0.1000, "woc_pct": 0.10, "doc_ratio": 1.00, "ref_tag": "Tool #9 Scaled"},
+    },
+    "inconel": {
+        "facing":     {"vc_m_min": 35.0,   "fz": 0.0120, "woc_pct": 0.60, "doc_ratio": 0.15, "ref_tag": "Tool #9 Scaled"},
+        "cutting":    {"vc_m_min": 13.75,  "fz": 0.0120, "woc_pct": 0.50, "doc_ratio": 0.30, "ref_tag": "Tool #9 Scaled"},
+        "contouring": {"vc_m_min": 9.68,   "fz": 0.0180, "woc_pct": 0.20, "doc_ratio": 0.40, "ref_tag": "Tool #9 Scaled"},
+        "slotting":   {"vc_m_min": 17.13,  "fz": 0.0080, "woc_pct": 1.00, "doc_ratio": 0.20, "ref_tag": "Tool #9 Scaled"},
+        "boring":     {"vc_m_min": 29.78,  "fz": 0.0080, "woc_pct": 0.10, "doc_ratio": 0.40, "ref_tag": "Tool #9 Scaled"},
+    },
+}
+
+ROLE_TO_TOOL9_OP = {
+    "facing": "facing",
+    "roughing": "cutting",
+    "rest_roughing": "cutting",
+    "flat_finishing": "cutting",
+    "wall_finishing": "contouring",
+    "surface_finishing": "contouring",
+    "chamfering": "contouring",
+    "slotting": "slotting",
+    "helical_boring": "boring",
+}
+
+
+def get_tool9_reference_values(
+    material: str,
+    role: str,
+    tool: ToolSpec,
+    aggressiveness_pct: float = 55.0,
+) -> Tuple[Optional[float], Optional[float], Optional[float], Optional[float], str]:
+    """Return (vc_m_min, fz_mm, woc_pct, doc_ratio, ref_tag) anchored to Tool #9 (9.48mm Carbide).
+
+    - Exact 1:1 values on Ø9.48mm Carbide at default aggressiveness (55%).
+    - Scales chipload proportionally by tool diameter (clamped 0.40x–1.35x) for other diameters.
+    - Applies conservative substrate derating if an HSS or Cobalt cutter is used.
+    - Aggressiveness slider subtly trims/boosts fz around 55% baseline (±25%).
+    """
+    mat_ops = TOOL9_MATERIAL_OPS.get(material) or TOOL9_MATERIAL_OPS["alu"]
+    op_key = ROLE_TO_TOOL9_OP.get(role, "cutting")
+    preset = mat_ops.get(op_key) or mat_ops["cutting"]
+
+    vc = float(preset["vc_m_min"])
+    fz = float(preset["fz"])
+    woc_pct = float(preset["woc_pct"])
+    doc_ratio = float(preset["doc_ratio"])
+    ref_tag = str(preset["ref_tag"])
+
+    # If using a non-face-mill endmill for facing, cap Vc to Tool #9 cutting speed
+    if role == "facing" and tool.tool_type != "face_mill":
+        cut_preset = mat_ops.get("cutting", preset)
+        vc = float(cut_preset["vc_m_min"])
+        fz = float(cut_preset["fz"])
+        ref_tag = str(cut_preset["ref_tag"])
+
+    # Substrate derating relative to Tool #9 (Carbide)
+    if tool.tool_material == "hss":
+        vc *= 0.42
+        fz *= 0.55
+    elif tool.tool_material == "cobalt":
+        vc *= 0.52
+        fz *= 0.70
+
+    # Diameter-proportional chipload scaling relative to Tool #9 (9.48 mm)
+    if abs(tool.diameter_mm - TOOL9_REF_DIAMETER_MM) > 0.15 and role != "facing":
+        dia_scale = max(0.40, min(1.35, tool.diameter_mm / TOOL9_REF_DIAMETER_MM))
+        fz *= dia_scale
+
+    # Mild aggressiveness modulation centered at 55% (so 55% = exact Tool #9 Ref!)
+    agg_scale = max(0.70, min(1.25, 1.0 + ((aggressiveness_pct - 55.0) / 140.0)))
+    fz *= agg_scale
+
+    return vc, fz, woc_pct, doc_ratio, ref_tag
+
 FALLBACK_MATERIALS = [
     {"id": "alu", "key": "alu", "name": "Aluminum (6061-T6 / 7075)"},
     {"id": "mildSteel", "key": "mildSteel", "name": "Mild Steel (1018 / A36)"},
@@ -223,6 +362,8 @@ class RustCalculatorClient:
         unit_system: str = "metric",
         cut_distance_mm: float = 500.0,
         passes: int = 1,
+        user_vc_m_min: Optional[float] = None,
+        user_chipload_mm: Optional[float] = None,
     ) -> Dict[str, Any]:
         payload = {
             "material": material,
@@ -236,8 +377,8 @@ class RustCalculatorClient:
             "agg_pct": round(max(0.05, min(1.0, agg_pct)), 4),
             "calc_mode": "vc_to_rpm",
             "user_feed_mmpm": None,
-            "user_vc_m_min": None,
-            "user_chipload_mm": None,
+            "user_vc_m_min": round(user_vc_m_min, 3) if user_vc_m_min is not None else None,
+            "user_chipload_mm": round(user_chipload_mm, 5) if user_chipload_mm is not None else None,
             "max_rpm": float(machine.max_rpm),
             "cut_distance_mm": float(cut_distance_mm),
             "passes": int(max(1, passes)),
@@ -307,8 +448,9 @@ class RustCalculatorClient:
         max_doc_limit_mm: Optional[float] = None,
         override_woc_pct: Optional[float] = None,
         unit_system: str = "metric",
+        enforce_tool9_ref: bool = True,
     ) -> CuttingParams:
-        """Query Rust Advisor + Milling endpoints and auto-tune DOC/WOC if overloaded."""
+        """Query Rust Advisor + Milling endpoints (anchored to Tool #9 Ref when enabled) and auto-tune if overloaded."""
         advisor_op_map = {
             "facing": "facing",
             "roughing": "dynamic",
@@ -318,27 +460,43 @@ class RustCalculatorClient:
             "surface_finishing": "finishing",
             "chamfering": "finishing",
             "slotting": "slotting",
+            "helical_boring": "roughing",
         }
         advisor_op = advisor_op_map.get(role, "roughing")
         advice = self.calculate_advisor(material, advisor_op, tool, machine.max_rpm)
 
-        doc_mm = float(advice.get("rec_doc_mm", tool.diameter_mm * 0.5))
-        woc_pct = float(advice.get("rec_woc_pct", 25.0)) / 100.0
+        user_vc: Optional[float] = None
+        user_fz: Optional[float] = None
+        ref_tag = ""
+
+        if enforce_tool9_ref:
+            user_vc, user_fz, ref_woc, ref_doc_ratio, ref_tag = get_tool9_reference_values(
+                material=material,
+                role=role,
+                tool=tool,
+                aggressiveness_pct=aggressiveness_pct,
+            )
+            doc_mm = tool.diameter_mm * (ref_doc_ratio if ref_doc_ratio else 0.5)
+            woc_pct = ref_woc if ref_woc is not None else 0.25
+        else:
+            doc_mm = float(advice.get("rec_doc_mm", tool.diameter_mm * 0.5))
+            woc_pct = float(advice.get("rec_woc_pct", 25.0)) / 100.0
 
         # Role-specific practical clamps
         if role == "facing":
             woc_pct = override_woc_pct if override_woc_pct is not None else 0.70
             doc_mm = min(doc_mm, 2.0)
         elif role in ("roughing", "rest_roughing"):
-            woc_pct = override_woc_pct if override_woc_pct is not None else max(0.08, min(0.20, woc_pct))
-            # Never exceed 85% of flute length in a single axial stepdown
+            # Adaptive clearing runs light radial engagement (15-20% WOC) with deeper axial stepdown
+            default_adaptive_woc = 0.20 if enforce_tool9_ref else max(0.08, min(0.20, woc_pct))
+            woc_pct = override_woc_pct if override_woc_pct is not None else default_adaptive_woc
             flute_cap = tool.flute_length_mm * 0.85 if tool.flute_length_mm > 0 else tool.diameter_mm * 1.5
             doc_mm = min(doc_mm, flute_cap)
         elif role == "flat_finishing":
-            woc_pct = override_woc_pct if override_woc_pct is not None else 0.55
+            woc_pct = override_woc_pct if override_woc_pct is not None else 0.50
             doc_mm = min(doc_mm, 0.5)
         elif role == "wall_finishing":
-            woc_pct = override_woc_pct if override_woc_pct is not None else 0.05
+            woc_pct = override_woc_pct if override_woc_pct is not None else (0.25 if enforce_tool9_ref else 0.05)
             flute_cap = tool.flute_length_mm * 0.80 if tool.flute_length_mm > 0 else tool.diameter_mm * 1.2
             doc_mm = min(doc_mm, flute_cap)
         elif role == "surface_finishing":
@@ -369,6 +527,8 @@ class RustCalculatorClient:
             agg_pct=agg,
             machine=machine,
             unit_system=unit_system,
+            user_vc_m_min=user_vc,
+            user_chipload_mm=user_fz,
         )
 
         # Iterative physics protection loop (spindle HP, tool deflection, max XY feed)
@@ -392,6 +552,8 @@ class RustCalculatorClient:
                 auto_tuned = True
             if feed_mmpm > machine.max_feed_xy_mmpm:
                 agg = max(0.10, agg * 0.78)
+                if user_fz is not None:
+                    user_fz *= 0.80
                 needs_reduce = True
                 auto_tuned = True
 
@@ -406,6 +568,8 @@ class RustCalculatorClient:
                 agg_pct=agg,
                 machine=machine,
                 unit_system=unit_system,
+                user_vc_m_min=user_vc,
+                user_chipload_mm=user_fz,
             )
 
         if auto_tuned:
@@ -442,6 +606,7 @@ class RustCalculatorClient:
             max_ramp_angle_deg=float(result.get("max_ramp_angle", 2.0)),
             coolant=map_coolant_to_fusion(str(result.get("coolant", "flood"))),
             auto_tuned=auto_tuned,
+            ref_tag=ref_tag,
             warnings=warnings,
             calculator_source=f"rust_api:{self.base_url}",
         )
@@ -510,17 +675,19 @@ class RustCalculatorClient:
         machine: MachineProfile,
         aggressiveness_pct: float = 55.0,
         unit_system: str = "metric",
+        enforce_tool9_ref: bool = True,
     ) -> CuttingParams:
         """Compute milling parameters + helical circular-interpolation feed compensation."""
         base = self.compute_safe_milling_params(
             material=material,
-            role="roughing",
+            role="helical_boring",
             tool=tool,
             machine=machine,
             aggressiveness_pct=aggressiveness_pct,
             max_doc_limit_mm=min(tool.diameter_mm * 0.25, 1.5),
             override_woc_pct=0.20,
             unit_system=unit_system,
+            enforce_tool9_ref=enforce_tool9_ref,
         )
         helix_dia = max(0.2, hole_diameter_mm - tool.diameter_mm)
         circumference = 3.141592653589793 * helix_dia

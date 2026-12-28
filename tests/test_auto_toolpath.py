@@ -256,10 +256,66 @@ class TestAutoToolpath(unittest.TestCase):
             machine=small_machine,
             aggressiveness_pct=85.0,
             max_doc_limit_mm=20.0,
+            enforce_tool9_ref=False,
         )
         self.assertTrue(params.auto_tuned)
         self.assertLessEqual(params.load_pct, 85)
         self.assertLessEqual(params.deflection_um, 16.0)
+
+    def test_05_tool9_reference_enforcement(self) -> None:
+        from atp_core.models import ToolSpec
+
+        tool9 = ToolSpec(
+            tool_id="tool-9",
+            number=9,
+            description="Tool #9: 9.48mm 4FL Carbide",
+            tool_type="flat_end_mill",
+            raw_type="flat end mill",
+            diameter_mm=9.48,
+            flutes=4,
+            flute_length_mm=22.0,
+            body_length_mm=32.0,
+            overall_length_mm=62.0,
+            tool_material="carbide",
+            coating="uncoated",
+        )
+        machine = MachineProfile(max_rpm=10000.0, spindle_hp=3.0, max_feed_xy_mmpm=7620.0)
+
+        # Aluminum Cutting (50% WOC -> no chip thinning): exact 3,000 RPM, 840 mm/min
+        alu_cut = self.rust_client.compute_safe_milling_params(
+            material="alu",
+            role="flat_finishing",
+            tool=tool9,
+            machine=machine,
+            aggressiveness_pct=55.0,
+            override_woc_pct=0.50,
+            enforce_tool9_ref=True,
+        )
+        self.assertEqual(alu_cut.ref_tag, "Tool #9 Ref")
+        self.assertAlmostEqual(alu_cut.rpm, 3000.0, delta=5.0)
+        self.assertAlmostEqual(alu_cut.feed_cutting_mmpm, 840.0, delta=15.0)
+
+        # Aluminum Contouring: exact 2,200 RPM
+        alu_cont = self.rust_client.compute_safe_milling_params(
+            material="alu",
+            role="wall_finishing",
+            tool=tool9,
+            machine=machine,
+            aggressiveness_pct=55.0,
+            enforce_tool9_ref=True,
+        )
+        self.assertAlmostEqual(alu_cont.rpm, 2200.0, delta=5.0)
+
+        # Mild Steel Contouring: exact 1,300 RPM
+        steel_cont = self.rust_client.compute_safe_milling_params(
+            material="mildSteel",
+            role="wall_finishing",
+            tool=tool9,
+            machine=machine,
+            aggressiveness_pct=55.0,
+            enforce_tool9_ref=True,
+        )
+        self.assertAlmostEqual(steel_cont.rpm, 1300.0, delta=5.0)
 
 
 if __name__ == "__main__":
