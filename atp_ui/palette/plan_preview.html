@@ -474,6 +474,20 @@
       </div>
     </div>
 
+    <div class="row-2" style="margin-top:8px;">
+      <div class="field">
+        <label for="maxDepthLimit">Fixture Z Limit (<span id="depthUnitLbl">mm</span>)</label>
+        <input id="maxDepthLimit" type="number" placeholder="Full part depth" min="0" step="0.5" />
+      </div>
+      <div class="field">
+        <label for="depthRefSelect">Measured From</label>
+        <select id="depthRefSelect">
+          <option value="stock_top">Stock Top</option>
+          <option value="model_top">Model Top</option>
+        </select>
+      </div>
+    </div>
+
     <div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
       <label class="check-item" style="font-size:12.5px;">
         <input type="checkbox" id="chkTool9Ref" checked />
@@ -485,7 +499,7 @@
   <!-- Primary CTA Row -->
   <div class="actions">
     <button id="btnAnalyze" class="btn btn-primary" onclick="requestAnalyze()">Analyze &amp; Plan</button>
-    <button id="btnGenerate" class="btn btn-success" onclick="requestGenerate()" disabled>Create Toolpaths</button>
+    <button id="btnGenerate" class="btn btn-success" onclick="requestGenerate()" disabled>Create / Update</button>
   </div>
 
   <!-- Status Banner -->
@@ -501,9 +515,19 @@
       </span>
     </summary>
     <div class="drawer-body">
-      <div class="field" style="margin-top:10px;">
-        <label for="machinePreset">Machine Profile</label>
-        <select id="machinePreset" onchange="applyMachinePreset()"></select>
+      <div class="row-2" style="margin-top:10px;">
+        <div class="field">
+          <label for="machinePreset">Machine Profile</label>
+          <select id="machinePreset" onchange="applyMachinePreset()"></select>
+        </div>
+        <div class="field">
+          <label for="coolantMode">Coolant (No Mist)</label>
+          <select id="coolantMode" onchange="updateSummaries()">
+            <option value="flood_only">Flood Only (Tormach)</option>
+            <option value="flood_or_dry">Flood / Dry (Auto)</option>
+            <option value="dry_only">Off (Dry)</option>
+          </select>
+        </div>
       </div>
       <div class="row-3">
         <div class="field">
@@ -670,7 +694,9 @@
   function updateSummaries() {
     const hp = Number(document.getElementById('spindleHp').value || 3).toFixed(1);
     const rpm = Math.round(Number(document.getElementById('maxRpm').value || 10000) / 1000);
-    document.getElementById('machineSummary').textContent = `${hp} HP · ${rpm}k RPM`;
+    const cm = document.getElementById('coolantMode').value;
+    const cmLbl = cm === 'dry_only' ? 'Dry' : (cm === 'flood_or_dry' ? 'Flood/Dry' : 'Flood');
+    document.getElementById('machineSummary').textContent = `${hp} HP · ${rpm}k · ${cmLbl}`;
 
     const ids = ['chkFace','chkRough','chkRest','chkFlat','chkWall','chk3d','chkHoles','chkSpot','chkChamfer'];
     const on = ids.filter(id => document.getElementById(id).checked).length;
@@ -684,10 +710,18 @@
     document.getElementById('maxRpm').value = p.max_rpm;
     document.getElementById('spindleHp').value = p.spindle_hp;
     document.getElementById('maxFeed').value = p.max_feed_xy_mmpm;
+    if (p.coolant_mode && document.getElementById('coolantMode')) {
+      document.getElementById('coolantMode').value = p.coolant_mode;
+    }
     updateSummaries();
   }
 
   function collectOptions() {
+    const rawDepth = document.getElementById('maxDepthLimit').value;
+    let maxDepthMm = null;
+    if (rawDepth !== '' && Number(rawDepth) > 0) {
+      maxDepthMm = state.unitSystem === 'imperial' ? Number(rawDepth) * 25.4 : Number(rawDepth);
+    }
     return {
       setup_name: document.getElementById('setupSelect').value,
       library_url: document.getElementById('librarySelect').value,
@@ -696,6 +730,9 @@
       aggressiveness_pct: Number(document.getElementById('aggSlider').value || 55),
       radial_stock_to_leave_mm: Number(document.getElementById('radStock').value || 0.25),
       axial_stock_to_leave_mm: Number(document.getElementById('axStock').value || 0.15),
+      max_cut_depth_mm: maxDepthMm,
+      depth_limit_ref: document.getElementById('depthRefSelect').value || 'stock_top',
+      coolant_mode: document.getElementById('coolantMode').value || 'flood_only',
       max_rpm: Number(document.getElementById('maxRpm').value || 10000),
       spindle_hp: Number(document.getElementById('spindleHp').value || 3.0),
       max_feed_xy_mmpm: Number(document.getElementById('maxFeed').value || 7620),
@@ -834,6 +871,7 @@
           if (data.unit_system) {
             state.unitSystem = data.unit_system;
             document.getElementById('unitLabel').textContent = state.unitSystem === 'imperial' ? 'Imperial (in)' : 'Metric (mm)';
+            document.getElementById('depthUnitLbl').textContent = state.unitSystem === 'imperial' ? 'in' : 'mm';
           }
           if (!data.rust_ok) {
             showStatus(data.rust_message || 'Could not connect to Rust Milling Calculator.', 'err');
@@ -872,15 +910,17 @@
 
           const gen = data.generated_count || 0;
           const created = data.created_count || 0;
+          const replaced = data.replaced_count || 0;
+          const repPrefix = replaced > 0 ? `Updated (replaced ${replaced} previous) — ` : '';
           const errCount = (data.errors || []).length;
           if (gen > 0 && errCount === 0) {
-            showStatus(`Generated ${gen} of ${created} toolpath(s) cleanly in Fusion.`, 'ok');
+            showStatus(`${repPrefix}Generated ${gen} of ${created} toolpath(s) cleanly in Fusion.`, 'ok');
           } else if (gen > 0) {
-            showStatus(`Generated ${gen} of ${created} toolpath(s) (${errCount} note/error — see operation cards below).`, 'info');
+            showStatus(`${repPrefix}Generated ${gen} of ${created} toolpath(s) (${errCount} note/error — see cards below).`, 'info');
           } else if (created > 0 && !data.generation_started) {
-            showStatus(`Created ${created} operation(s) (auto-generate unchecked).`, 'ok');
+            showStatus(`${repPrefix}Created ${created} operation(s) (auto-generate unchecked).`, 'ok');
           } else {
-            showStatus(`Created ${created}, generated ${gen}: ${(data.errors || ['Unknown generation error']).join(' | ')}`, 'err');
+            showStatus(`${repPrefix}Created ${created}, generated ${gen}: ${(data.errors || ['Unknown generation error']).join(' | ')}`, 'err');
           }
         } else if (action === 'error') {
           document.getElementById('btnAnalyze').disabled = false;

@@ -11,13 +11,14 @@ IN_TO_MM = 25.4
 
 @dataclass
 class MachineProfile:
-    name: str = "Tormach / Bench VMC (3 HP, 10k RPM)"
+    name: str = "Tormach 1100MX (3 HP, 10k RPM, Flood)"
     max_rpm: float = 10000.0
     spindle_hp: float = 3.0
     max_feed_xy_mmpm: float = 7620.0
     max_spindle_load_pct: float = 85.0
     max_rough_deflection_um: float = 18.0
     max_finish_deflection_um: float = 8.0
+    coolant_mode: str = "flood_only"  # flood_only, flood_or_dry, dry_only
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -287,6 +288,8 @@ class PlanningOptions:
     aggressiveness_pct: float = 55.0
     radial_stock_to_leave_mm: float = 0.25
     axial_stock_to_leave_mm: float = 0.15
+    max_cut_depth_mm: Optional[float] = None     # Fixture/vise Z clearance limit below top
+    depth_limit_ref: str = "stock_top"           # "stock_top" or "model_top"
     enable_face: bool = True
     enable_rough: bool = True
     enable_rest_rough: bool = True
@@ -310,6 +313,8 @@ class MachiningPlan:
     operations: List[PlannedOperation] = field(default_factory=list)
     skipped_notes: List[str] = field(default_factory=list)
     calculator_url: str = ""
+    max_cut_depth_mm: Optional[float] = None
+    depth_limit_ref: str = "stock_top"
 
     def to_public_dict(self) -> Dict[str, Any]:
         return {
@@ -317,6 +322,8 @@ class MachiningPlan:
             "material": self.material,
             "unit_system": self.unit_system,
             "calculator_url": self.calculator_url,
+            "max_cut_depth_mm": round(self.max_cut_depth_mm, 3) if self.max_cut_depth_mm else None,
+            "depth_limit_ref": self.depth_limit_ref,
             "features": self.features.to_public_dict(),
             "operations": [op.to_public_dict() for op in self.operations],
             "skipped_notes": list(self.skipped_notes),

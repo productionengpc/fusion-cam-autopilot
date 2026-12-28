@@ -223,6 +223,69 @@ def _apply_stock_to_leave(params: Any, radial_mm: float, axial_mm: float) -> Non
         _set_float_or_expr(params, ["verticalStockToLeave", "axialStockToLeave"], axial_mm / 10.0, f"{axial_mm:.3f} mm")
 
 
+def _apply_fixture_depth_limit(params: Any, op: PlannedOperation, plan: MachiningPlan) -> None:
+    """Clamp Fusion operation Bottom Height to protect vise jaws / fixtures from tool collisions."""
+    if plan.max_cut_depth_mm is None or plan.max_cut_depth_mm <= 0.05:
+        return
+    # Facing & spot drilling stay near the top; only clamp depth-cutting strategies
+    if op.role in ("facing", "spot_drilling", "chamfering"):
+        return
+
+    depth_mm = float(plan.max_cut_depth_mm)
+    if plan.depth_limit_ref == "model_top":
+        mode_tokens = ["from model top", "model top", "modeltop"]
+    else:
+        mode_tokens = ["from stock top", "stock top", "stocktop"]
+
+    if op.role == "drilling":
+        # Only clamp a drill if its hole bottom would otherwise plunge past the fixture Z ceiling
+        hg = op.target_hole_group
+        ref_top_z = (
+            plan.features.model_top_z_mm if plan.depth_limit_ref == "model_top" else plan.features.stock_top_z_mm
+        )
+        fixture_z = ref_top_z - depth_mm
+        if hg is not None and hg.bottom_z_mm <= fixture_z + 0.05:
+            _set_bool(params, ["drillTipThroughBottom"], False)
+            _set_choice(params, ["bottomHeight_mode"], mode_tokens)
+            _set_float_or_expr(params, ["bottomHeight_offset"], -depth_mm / 10.0, f"-{depth_mm:.3f} mm")
+        return
+
+    # 3D Adaptive, Rest Adaptive, Flat, Contour, Scallop, Helical Bore
+    _set_choice(params, ["bottomHeight_mode"], mode_tokens)
+    _set_float_or_expr(params, ["bottomHeight_offset"], -depth_mm / 10.0, f"-{depth_mm:.3f} mm")
+
+
+def _remove_previous_managed_operations(setup: Any, debug_lines: List[str]) -> int:
+    """Remove only operations previously created by AutoToolpath in this Setup (keeps manual ops)."""
+    to_delete: List[Any] = []
+    try:
+        ops = setup.operations
+        for idx in range(ops.count):
+            f_op = ops.item(idx)
+            is_managed = False
+            try:
+                attr = f_op.attributes.itemByName("AutoToolpath", "managed")
+                if attr is not None and str(attr.value).lower() == "true":
+                    is_managed = True
+            except Exception:
+                pass
+            if is_managed:
+                to_delete.append(f_op)
+    except Exception as exc:
+        debug_lines.append(f"[CLEANUP-WARN] Could not scan previous ops: {exc}")
+
+    removed = 0
+    for f_op in reversed(to_delete):
+        try:
+            name = getattr(f_op, "name", "")
+            if f_op.deleteMe():
+                removed += 1
+                debug_lines.append(f"[REPLACE] Removed previous AutoToolpath op: {name}")
+        except Exception as exc:
+            debug_lines.append(f"[CLEANUP-WARN] deleteMe failed: {exc}")
+    return removed
+
+
 def _apply_strategy_parameters(op_input: Any, op: PlannedOperation, plan: MachiningPlan) -> bool:
     """Apply strategy-specific parameters. Returns False if required geometry cannot be bound."""
     params = op_input.parameters
@@ -389,7 +452,14 @@ def generate_fusion_operations(
 
     allowed_ids = set(selected_op_ids) if selected_op_ids is not None else None
     compat = _compatible_strategy_names(setup)
-    debug_lines: List[str] = [f"Setup: {setup.name} | Material: {plan.material} | Compatible strategies: {sorted(compat)}"]
+    debug_lines: List[str] = [
+        f"Setup: {setup.name} | Material: {plan.material} | Fixture Z Limit: "
+        f"{f'{plan.max_cut_depth_mm:.2f} mm ({plan.depth_limit_ref})' if plan.max_cut_depth_mm else 'None'} | "
+        f"Compatible strategies: {sorted(compat)}"
+    ]
+
+    # Replace existing AutoToolpath-managed operations in this Setup instead of duplicating them
+    replaced_count = _remove_previous_managed_operations(setup, debug_lines)
 
     created_pairs: List[tuple] = []
     created_ops = adsk.core.ObjectCollection.create()
@@ -430,7 +500,7 @@ def generate_fusion_operations(
             results.append({"op_id": op.op_id, "name": op.name, "status": "failed", "detail": msg})
             continue
 
-        # 1. Apply Tool #9 / Rust feeds & speeds and strategy parameters on OperationInput
+        # 1. Apply Tool #9 / Rust feeds & speeds, strategy parameters, and fixture bottom-Z limit
         _apply_common_feeds_and_speeds(op_input.parameters, op)
         geom_ok = _apply_strategy_parameters(op_input, op, plan)
         if not geom_ok:
@@ -438,18 +508,26 @@ def generate_fusion_operations(
             debug_lines.append(f"[SKIP] {msg}")
             results.append({"op_id": op.op_id, "name": op.name, "status": "skipped", "detail": msg})
             continue
+        _apply_fixture_depth_limit(op_input.parameters, op, plan)
 
         try:
             created = setup.operations.add(op_input)
             if created is not None:
-                # 2. Re-assert Tool #9 / Rust feeds & speeds directly on the created Operation
-                #    so Fusion tool-preset expressions cannot overwrite them on commit!
+                # Tag this operation as managed by AutoToolpath so future updates replace it cleanly
+                try:
+                    created.attributes.add("AutoToolpath", "managed", "true")
+                    created.attributes.add("AutoToolpath", "op_id", op.op_id)
+                except Exception:
+                    pass
+                # 2. Re-assert Tool #9 / Rust feeds & speeds + fixture limit on the created Operation
                 try:
                     _apply_common_feeds_and_speeds(created.parameters, op)
+                    _apply_fixture_depth_limit(created.parameters, op, plan)
                     p_rpm = created.parameters.itemByName("tool_spindleSpeed")
                     p_feed = created.parameters.itemByName("tool_feedCutting")
                     debug_lines.append(
                         f"[ADD] {op.name} ({op_input.strategy}) | T{op.tool.number} | "
+                        f"Coolant={op.params.coolant} | "
                         f"Set RPM={op.params.rpm:.0f} (actual={p_rpm.expression if p_rpm else '?'}) | "
                         f"Set Feed={op.params.feed_cutting_mmpm:.1f} (actual={p_feed.expression if p_feed else '?'})"
                     )
@@ -543,6 +621,7 @@ def generate_fusion_operations(
     _write_debug_log(debug_lines)
 
     return {
+        "replaced_count": replaced_count,
         "created_count": created_ops.count,
         "generated_count": generated_count,
         "generation_started": auto_generate_toolpaths and created_ops.count > 0,

@@ -46,7 +46,23 @@ def build_machining_plan(
         unit_system=features.unit_system,
         features=features,
         calculator_url=rust_client.base_url or "",
+        max_cut_depth_mm=(
+            float(options.max_cut_depth_mm)
+            if options.max_cut_depth_mm is not None and float(options.max_cut_depth_mm) > 0.05
+            else None
+        ),
+        depth_limit_ref=options.depth_limit_ref if options.depth_limit_ref in ("stock_top", "model_top") else "stock_top",
     )
+
+    # Effective machining depth respecting Fixture / Vise Z Depth Limit
+    effective_depth_mm = features.max_machining_depth_mm
+    fixture_bottom_z_mm: Optional[float] = None
+    if plan.max_cut_depth_mm is not None:
+        ref_top_z = features.stock_top_z_mm if plan.depth_limit_ref == "stock_top" else features.model_top_z_mm
+        fixture_bottom_z_mm = ref_top_z - plan.max_cut_depth_mm
+        effective_depth_mm = max(0.5, min(features.max_machining_depth_mm, features.stock_top_z_mm - fixture_bottom_z_mm))
+        # Clamp features depth copy for tool reach scoring (prefers rigid short tools when vise-clamped)
+        features.max_machining_depth_mm = effective_depth_mm
 
     if not tools:
         plan.skipped_notes.append("No usable cutting tools found in the selected tool library.")
@@ -277,11 +293,32 @@ def build_machining_plan(
         bore_pairs = []
 
         for hg in sorted(features.hole_groups, key=lambda h: h.diameter_mm):
-            mode, hole_tool, rationale = select_hole_strategy_and_tool(tools, hg, options.material)
+            # Enforce Fixture / Vise Z Depth Limit on holes so drills/bores never hit jaws or parallels
+            eff_hg = hg
+            if fixture_bottom_z_mm is not None:
+                if hg.top_z_mm <= fixture_bottom_z_mm + 0.2:
+                    plan.skipped_notes.append(
+                        f"Skipped {hg.count}x Ø{hg.diameter_mm:.2f} mm hole(s): starts below fixture Z limit."
+                    )
+                    continue
+                if hg.bottom_z_mm < fixture_bottom_z_mm:
+                    from dataclasses import replace
+                    clamped_depth = max(0.5, hg.top_z_mm - fixture_bottom_z_mm)
+                    eff_hg = replace(
+                        hg,
+                        depth_mm=clamped_depth,
+                        bottom_z_mm=fixture_bottom_z_mm,
+                        is_through=False,
+                    )
+                    plan.skipped_notes.append(
+                        f"Hole Ø{hg.diameter_mm:.2f} mm depth clamped to {clamped_depth:.2f} mm by fixture Z limit (breakout disabled)."
+                    )
+
+            mode, hole_tool, rationale = select_hole_strategy_and_tool(tools, eff_hg, options.material)
             if mode == "drill" and hole_tool is not None:
-                drilled_groups.append((hg, hole_tool, rationale))
+                drilled_groups.append((eff_hg, hole_tool, rationale))
             elif mode == "bore" and hole_tool is not None:
-                bore_pairs.append((hg, hole_tool, rationale))
+                bore_pairs.append((eff_hg, hole_tool, rationale))
             else:
                 plan.skipped_notes.append(rationale)
 

@@ -199,13 +199,26 @@ class AutoToolpathController:
             max_spindle_load_pct=float(defaults.get("max_spindle_load_pct", 85.0)),
             max_rough_deflection_um=float(defaults.get("max_rough_deflection_um", 18.0)),
             max_finish_deflection_um=float(defaults.get("max_finish_deflection_um", 8.0)),
+            coolant_mode=str(payload.get("coolant_mode", defaults.get("coolant_mode", "flood_only"))),
         )
+        raw_depth_limit = payload.get("max_cut_depth_mm")
+        max_cut_depth_mm = None
+        if raw_depth_limit not in (None, "", 0, "0"):
+            try:
+                val = float(raw_depth_limit)
+                if val > 0.05:
+                    max_cut_depth_mm = val
+            except (TypeError, ValueError):
+                max_cut_depth_mm = None
+
         options = PlanningOptions(
             material=str(payload.get("material", "alu")),
             enforce_tool9_ref=bool(payload.get("enforce_tool9_ref", defaults.get("enforce_tool9_ref", True))),
             aggressiveness_pct=float(payload.get("aggressiveness_pct", 55.0)),
             radial_stock_to_leave_mm=float(payload.get("radial_stock_to_leave_mm", 0.25)),
             axial_stock_to_leave_mm=float(payload.get("axial_stock_to_leave_mm", 0.15)),
+            max_cut_depth_mm=max_cut_depth_mm,
+            depth_limit_ref=str(payload.get("depth_limit_ref", "stock_top")),
             enable_face=bool(payload.get("enable_face", True)),
             enable_rough=bool(payload.get("enable_rough", True)),
             enable_rest_rough=bool(payload.get("enable_rest_rough", True)),

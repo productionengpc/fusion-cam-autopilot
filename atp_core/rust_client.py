@@ -178,16 +178,20 @@ FALLBACK_MATERIALS = [
 ]
 
 
-def map_coolant_to_fusion(coolant_text: str) -> str:
-    """Map descriptive coolant recommendation from Rust into a Fusion coolant token."""
-    text = (coolant_text or "").lower()
-    if "mist" in text or "mql" in text:
-        return "mist"
-    if "flood" in text or "oil" in text or "high pressure" in text:
+def map_coolant_to_fusion(coolant_text: str, coolant_mode: str = "flood_only") -> str:
+    """Map Rust coolant recommendation to a Fusion coolant token respecting machine capabilities.
+
+    For machines like Tormach 1100MX (`flood_only`), mist/MQL is NEVER emitted — always `flood`.
+    """
+    mode = (coolant_mode or "flood_only").lower()
+    if mode == "dry_only":
+        return "disabled"
+    if mode == "flood_only":
         return "flood"
-    if "air" in text:
-        return "air"
-    if "dry" in text:
+
+    # flood_or_dry (no mist): allow dry/disabled for wood/plastics, otherwise flood
+    text = (coolant_text or "").lower()
+    if "dry" in text or "vacuum" in text:
         return "disabled"
     return "flood"
 
@@ -604,7 +608,7 @@ class RustCalculatorClient:
             load_pct=int(result.get("load_pct", 0)),
             deflection_um=float(result.get("deflection_um", 0.0)),
             max_ramp_angle_deg=float(result.get("max_ramp_angle", 2.0)),
-            coolant=map_coolant_to_fusion(str(result.get("coolant", "flood"))),
+            coolant=map_coolant_to_fusion(str(result.get("coolant", "flood")), machine.coolant_mode),
             auto_tuned=auto_tuned,
             ref_tag=ref_tag,
             warnings=warnings,
@@ -657,7 +661,7 @@ class RustCalculatorClient:
             vc_m_min=float(res.get("vc_m_min", 0.0)),
             sfm=float(res.get("sfm", 0.0)),
             chipload_mm=float(res.get("feed_per_rev_mm", 0.0)),
-            coolant="flood",
+            coolant=map_coolant_to_fusion("flood", machine.coolant_mode),
             cycle_type=cycle_code,
             peck_depth_mm=float(res.get("qsub_peck_mm", tool.diameter_mm)),
             peck_min_mm=float(res.get("qmin_peck_mm", max(0.5, tool.diameter_mm * 0.3))),

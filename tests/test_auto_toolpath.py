@@ -317,6 +317,53 @@ class TestAutoToolpath(unittest.TestCase):
         )
         self.assertAlmostEqual(steel_cont.rpm, 1300.0, delta=5.0)
 
+    def test_06_flood_only_coolant_and_fixture_depth_limit(self) -> None:
+        tools = parse_fusion_library_json(SAMPLE_FUSION_LIBRARY_JSON, library_name="ShopLib")
+        features = PartFeatures(
+            setup_name="ViseSetup",
+            unit_system="metric",
+            stock_size_mm=[100.0, 80.0, 26.0],
+            part_size_mm=[96.0, 76.0, 25.0],
+            stock_top_z_mm=1.0,
+            model_top_z_mm=0.0,
+            model_bottom_z_mm=-25.0,
+            stock_top_allowance_mm=1.0,
+            max_machining_depth_mm=26.0,
+            has_flat_floors=True,
+            flat_floor_count=2,
+            has_vertical_walls=True,
+            hole_groups=[
+                HoleGroupFeature(
+                    group_id="H_THRU",
+                    diameter_mm=5.0,
+                    depth_mm=25.0,
+                    top_z_mm=0.0,
+                    bottom_z_mm=-25.0,
+                    is_through=True,
+                    count=2,
+                )
+            ],
+        )
+        options = PlanningOptions(
+            material="alu",
+            enforce_tool9_ref=True,
+            max_cut_depth_mm=12.0,
+            depth_limit_ref="stock_top",
+            machine=MachineProfile(coolant_mode="flood_only"),
+        )
+        plan = build_machining_plan(features, tools, options, self.rust_client)
+
+        # Tormach 1100MX flood_only: NO operation may ever request mist
+        for op in plan.operations:
+            self.assertEqual(op.params.coolant, "flood", f"{op.name} had coolant {op.params.coolant}")
+
+        # Fixture Z limit: stock_top (1.0) - 12.0 = -11.0 mm -> hole from 0.0 must clamp to 11.0 mm and NOT break through!
+        self.assertEqual(plan.max_cut_depth_mm, 12.0)
+        drill_op = next(op for op in plan.operations if op.role == "drilling")
+        self.assertIsNotNone(drill_op.target_hole_group)
+        self.assertAlmostEqual(drill_op.target_hole_group.depth_mm, 11.0, delta=0.1)
+        self.assertFalse(drill_op.target_hole_group.is_through)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
